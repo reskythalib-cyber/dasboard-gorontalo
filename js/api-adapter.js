@@ -47,14 +47,20 @@
       headers: headers,
       body: JSON.stringify({ action: action, args: args })
     })
-      .then(function (res) { return res.json(); })
+      .then(function (res) {
+        return res.text().then(function (txt) {
+          var data = null;
+          try { data = JSON.parse(txt); } catch (e) {}
+          if (!res.ok || !data || data.ok === false || !Object.prototype.hasOwnProperty.call(data, 'result')) {
+            var errMsg = (data && (data.message || data.msg || data.error))
+              ? (data.message || data.msg || data.error)
+              : ('Server error HTTP ' + res.status);
+            throw new Error(errMsg);
+          }
+          return data;
+        });
+      })
       .then(function (data) {
-        if (!data || data.ok === false) {
-          var errMsg = (data && data.message) ? data.message : 'Gagal menghubungi server API.';
-          if (typeof failureCb === 'function') failureCb(new Error(errMsg));
-          else if (typeof successCb === 'function') successCb({ status: 'error', message: errMsg });
-          return;
-        }
         var result = data.result;
         if (action === 'loginUser' && result && result.status === 'success' && result.sessionToken) {
           localStorage.setItem('zettbos_session_token', result.sessionToken);

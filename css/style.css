@@ -8207,4 +8207,57 @@ body.dark-mode .sync-manual-btn { color: #34d399; border-color: rgba(52, 211, 15
   padding: 4px 9px;
   border-radius: 999px;
   white-space: nowrap;
+  max-width: 100%;
+}
+.top-actions {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+@media (max-width: 760px) {
+  .topbar {
+    padding: 10px 14px;
+    gap: 8px;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  .top-title {
+    width: 100%;
+    min-width: 0;
+  }
+  .top-actions {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .sync-sheet-pill {
+    white-space: normal;
+    max-width: 100%;
+    font-size: 10px;
+    padding: 4px 8px;
+    line-height: 1.3;
+  }
+  .sync-manual-btn,
+  .top-actions .refresh,
+  .top-actions .user-badge {
+    padding: 5px 9px;
+    font-size: 10.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 480px) {
+  .topbar {
+    padding: 8px 10px;
+  }
+  .top-actions {
+    gap: 5px;
+  }
+  .sync-manual-btn,
+  .top-actions .refresh,
+  .top-actions .user-badge {
+    padding: 4px 8px;
+    font-size: 10px;
+  }
 }

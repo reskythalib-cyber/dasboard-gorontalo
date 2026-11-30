@@ -498,36 +498,71 @@
                 window.showGlobalLoader('Menyimpan data Master Leads ke database...');
 
                 if (typeof google !== 'undefined' && google.script && google.script.run && typeof google.script.run.uploadBahanKunjungan === 'function') {
-                    google.script.run.withSuccessHandler(function (res) {
-                        window.hideGlobalLoader('Tersimpan di Cloud');
-                        if (res && res.status === 'success') {
-                            window.showLargeAlert('Berhasil Diunggah', res.message, true);
-                            if (fileNameEl) fileNameEl.textContent = '✓ ' + file.name + ' (' + rows.length + ' baris • ' + headers.length + ' kolom)';
-                            if (res.audit) {
-                                var banner = document.getElementById('auditTrailBanner');
-                                var uInfo = document.getElementById('auditUploaderInfo');
-                                var tBadge = document.getElementById('auditTimestampBadge');
-                                if (banner && uInfo && tBadge) {
-                                    uInfo.textContent = res.audit.uploaderRole + ' ' + res.audit.uploaderName + ' (' + res.audit.fileName + ')';
-                                    tBadge.textContent = res.audit.timestampWITA;
-                                    banner.style.display = 'flex';
-                                }
-                            }
-                            window.loadCurrentData(true);
-                        } else {
-                            window.showLargeAlert('Gagal Unggah', (res ? res.message : 'Terjadi kendala sistem'), false);
-                            if (fileNameEl) fileNameEl.textContent = '';
+                    var BATCH_SIZE = 450;
+                    var totalBatches = Math.ceil(rows.length / BATCH_SIZE);
+                    var uploadId = 'UPL-' + Date.now() + '-' + Math.floor(100 + Math.random() * 900);
+
+                    var toCompactPayloadRow = function (obj) {
+                        var out = {};
+                        for (var h = 0; h < headers.length; h++) {
+                            var hk = headers[h];
+                            out[hk] = obj[hk] !== undefined && obj[hk] !== null ? obj[hk] : '';
                         }
-                    }).withFailureHandler(function (err) {
-                        window.hideGlobalLoader();
-                        window.showLargeAlert('Error', err.toString(), false);
-                        if (fileNameEl) fileNameEl.textContent = '';
-                    }).uploadBahanKunjungan({
-                        menuType: 'Master Leads',
-                        fileName: file.name,
-                        rowsData: rows,
-                        headers: headers
-                    }, window.currentUser);
+                        return out;
+                    };
+
+                    var sendBatch = function (batchIdx) {
+                        var start = batchIdx * BATCH_SIZE;
+                        var slice = rows.slice(start, start + BATCH_SIZE).map(toCompactPayloadRow);
+                        var pct = Math.min(100, Math.round(((batchIdx + 1) / totalBatches) * 100));
+                        window.showGlobalLoader('Menyimpan Master Leads ke database... (Batch ' + (batchIdx + 1) + '/' + totalBatches + ' • ' + pct + '%)');
+                        if (fileNameEl) fileNameEl.textContent = '⏳ Mengunggah ' + file.name + ' (Batch ' + (batchIdx + 1) + '/' + totalBatches + ')...';
+
+                        google.script.run.withSuccessHandler(function (res) {
+                            if (res && res.status === 'success') {
+                                if (batchIdx + 1 < totalBatches) {
+                                    sendBatch(batchIdx + 1);
+                                } else {
+                                    window.hideGlobalLoader('Tersimpan di Cloud');
+                                    window.showLargeAlert('Berhasil Diunggah', res.message, true);
+                                    if (fileNameEl) fileNameEl.textContent = '✓ ' + file.name + ' (' + rows.length + ' baris • ' + headers.length + ' kolom)';
+                                    if (res.audit) {
+                                        var banner = document.getElementById('auditTrailBanner');
+                                        var uInfo = document.getElementById('auditUploaderInfo');
+                                        var tBadge = document.getElementById('auditTimestampBadge');
+                                        if (banner && uInfo && tBadge) {
+                                            uInfo.textContent = res.audit.uploaderRole + ' ' + res.audit.uploaderName + ' (' + res.audit.fileName + ')';
+                                            tBadge.textContent = res.audit.timestampWITA;
+                                            banner.style.display = 'flex';
+                                        }
+                                    }
+                                    if (window.dataCache) delete window.dataCache['renewal'];
+                                    window.loadCurrentData(true);
+                                }
+                            } else {
+                                window.hideGlobalLoader();
+                                window.showLargeAlert('Gagal Unggah', (res ? res.message : 'Terjadi kendala sistem pada batch ' + (batchIdx + 1)), false);
+                                if (fileNameEl) fileNameEl.textContent = '';
+                            }
+                        }).withFailureHandler(function (err) {
+                            window.hideGlobalLoader();
+                            window.showLargeAlert('Error', 'Gagal pada batch ' + (batchIdx + 1) + '/' + totalBatches + ': ' + err.toString(), false);
+                            if (fileNameEl) fileNameEl.textContent = '';
+                        }).uploadBahanKunjungan({
+                            menuType: 'Master Leads',
+                            fileName: file.name,
+                            uploadId: uploadId,
+                            batchIndex: batchIdx,
+                            totalBatches: totalBatches,
+                            isFirstBatch: batchIdx === 0,
+                            isLastBatch: batchIdx === totalBatches - 1,
+                            totalRows: rows.length,
+                            rowsData: slice,
+                            headers: headers
+                        }, window.currentUser);
+                    };
+
+                    sendBatch(0);
                 }
             } catch (err) {
                 window.hideGlobalLoader();
@@ -6419,7 +6454,23 @@
                 if (res && res.status === 'success') {
                     window.lastGeneratedWaText = res.waText || '';
                     window.openWaShareModal(res.photoUrl, res.waText);
-                    window.checkAbsensiUserState();
+                    var absBanner = document.getElementById('absenAlreadyRecordedBanner');
+                    var absBtn = document.getElementById('btnSubmitAbsensi');
+                    var uDispName = res.userName || (window.currentUser ? window.currentUser.name : 'Anda');
+                    if (absBanner) {
+                        absBanner.innerHTML = '🎉 Terima Kasih <strong>' + uDispName + '</strong>, Anda sudah berhasil melakukan absensi hari ini!';
+                        absBanner.style.display = 'block';
+                        absBanner.style.background = '#dcfce7';
+                        absBanner.style.borderColor = '#86efac';
+                        absBanner.style.color = '#15803d';
+                    }
+                    if (absBtn) {
+                        absBtn.disabled = true;
+                        absBtn.style.opacity = '0.55';
+                        absBtn.style.cursor = 'not-allowed';
+                        absBtn.style.background = '#64748b';
+                        absBtn.innerHTML = '<span>🔒 Terima Kasih, Anda Sudah Absen Hari Ini</span>';
+                    }
                 } else {
                     window.showLargeAlert('Absensi Ditolak', (res ? res.message : 'Terjadi kendala saat menyimpan absensi.'), false);
                 }
@@ -7524,7 +7575,8 @@
                             .replace(/\[(.*?)\]\(action:(.*?)\)/g, '<button onclick="window.assistantNavigate(\'$2\')" style="background:#2563eb;color:#ffffff;border:none;border-radius:6px;padding:4px 10px;font-size:11px;font-weight:600;cursor:pointer;margin:4px 2px;display:inline-flex;align-items:center;gap:4px;">↗️ $1</button>')
                             .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
                             .replace(/\n/g, '<br>');
-                        el.innerHTML = '🤖 ' + formatted;
+                        var hasBotPrefix = formatted.trim().indexOf('🤖') === 0;
+                        el.innerHTML = (hasBotPrefix ? '' : '🤖 ') + formatted;
                         window.assistantHistory.push({ role: 'user', text: query });
                         window.assistantHistory.push({ role: 'model', text: res.reply });
                     } else if (!isAnswerDelivered) {
@@ -9302,54 +9354,6 @@
         if (selPoint) {
             var filteredPts = (window.masterPointsList || []).filter(function (p) {
                 if (!p.point || p.point === '-') return false;
-                if (role === '2-AM' && uArea && p.area && p.area.toLowerCase() !== uArea) return false;
-                if ((role === '3-BM' || role === '4-BP' || role === '5-BPR' || role === '6-BP Buffer') && uPoint) {
-                    return p.point.toLowerCase() === uPoint;
-                }
-                return true;
-            }).map(function (p) { return p.point; }).sort();
-
-            var curPtVal = selPoint.value;
-            selPoint.innerHTML = '<option value="">Semua Point</option>' + filteredPts.map(function (pt) {
-                return '<option value="' + pt + '">' + pt + '</option>';
-            }).join('');
-
-            if ((role === '3-BM' || role === '4-BP' || role === '5-BPR' || role === '6-BP Buffer') && user.point) {
-                selPoint.value = user.point;
-                selPoint.disabled = true;
-            } else if (curPtVal) {
-                selPoint.value = curPtVal;
-            }
-        }
-    };
-
-    window.loadKunjunganPlan = function (forceRefresh) {
-        window.populatePlanFilterDropdowns();
-
-        var dateInput = document.getElementById('filterPlanDate');
-        if (dateInput && !dateInput.value) {
-            dateInput.value = window.kunjunganPlanState.selectedDate;
-        }
-
-        // Jika data sudah dimuat di browser dan bukan forceRefresh, filter langsung di memori client (0ms!)
-        if (!forceRefresh && window.kunjunganPlanState.isLoaded && window.kunjunganPlanState.allRows && window.kunjunganPlanState.allRows.length > 0) {
-            window.applyPlanFilters();
-            return;
-        }
-
-        var user = window.currentUser || {};
-        var role = String(user.role || '').trim();
-        var selArea = document.getElementById('filterPlanArea');
-        var selPoint = document.getElementById('filterPlanPoint');
-
-        var filterArea = selArea ? selArea.value : '';
-        var filterPoint = selPoint ? selPoint.value : '';
-        var filterBP = (role === '4-BP' || role === '5-BPR' || role === '6-BP Buffer') ? (user.name || user.nik) : '';
-
-        window.showGlobalLoader('Memuat data Kunjungan Plan...');
-
-        if (typeof google !== 'undefined' && google.script && google.script.run && typeof google.script.run.getKunjunganPlanData === 'function') {
-            google.script.run.withSuccessHandler(function (res) {
                 window.hideGlobalLoader();
                 if (res && res.status === 'success') {
                     window.kunjunganPlanState.allRows = res.rows || [];
@@ -10658,7 +10662,12 @@
                     window.clearPlanFormDraft(true);
                     window.closeModalInputKunjunganPlan();
                     window.showToast('✓ ' + (res.message || 'Rencana kunjungan berhasil disimpan!'));
-                    window.loadKunjunganPlan(true);
+                    if (res.planRow && window.kunjunganPlanState && Array.isArray(window.kunjunganPlanState.allRows)) {
+                        window.kunjunganPlanState.allRows.push(res.planRow);
+                        if (typeof window.applyPlanFilters === 'function') window.applyPlanFilters();
+                    } else {
+                        window.loadKunjunganPlan(true);
+                    }
                 } else if (res && res.status === 'duplicate') {
                     window.showLargeAlert('Duplikasi Terdeteksi', res.message, false);
                 } else {

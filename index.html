@@ -2,7 +2,16 @@
 <html lang="id">
 
 <head>
-    <base target="_top">
+    <script>
+        (function () {
+            var p = window.location.pathname || '/';
+            var base = p.indexOf('/dasboard-gorontalo') === 0 ? '/dasboard-gorontalo/' : '/';
+            var b = document.createElement('base');
+            b.href = base;
+            b.target = '_top';
+            document.head.appendChild(b);
+        })();
+    </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Aktivitas Regional Gorontalo</title>

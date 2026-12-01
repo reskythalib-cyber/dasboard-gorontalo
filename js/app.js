@@ -89,25 +89,25 @@
     window.currentDistanceMeters = 0;
     window.currentStreetName = '';
     window.masterPointsList = [
-        { point: 'Bone Pantai', area: 'Bone Bolango', radiusMeter: 100 },
-        { point: 'Kota Timur', area: 'Bone Bolango', radiusMeter: 100 },
-        { point: 'Kota Barat', area: 'Bone Bolango', radiusMeter: 100 },
-        { point: 'Kota Tengah', area: 'Gorontalo', radiusMeter: 100 },
-        { point: 'Suwawa', area: 'Bone Bolango', radiusMeter: 100 },
-        { point: 'Kabila', area: 'Bone Bolango', radiusMeter: 100 },
+        { point: 'Bone Pantai', area: 'Bone Bolango', radiusMeter: 500 },
+        { point: 'Kota Timur', area: 'Bone Bolango', radiusMeter: 500 },
+        { point: 'Kota Barat', area: 'Bone Bolango', radiusMeter: 500 },
+        { point: 'Kota Tengah', area: 'Gorontalo', radiusMeter: 500 },
+        { point: 'Suwawa', area: 'Bone Bolango', radiusMeter: 500 },
+        { point: 'Kabila', area: 'Bone Bolango', radiusMeter: 500 },
         { point: 'Popayato Timur', area: 'Boalemo', radiusMeter: 500 },
-        { point: 'Marisa', area: 'Boalemo', radiusMeter: 150 },
-        { point: 'Paguat', area: 'Boalemo', radiusMeter: 150 },
-        { point: 'Tilamuta', area: 'Boalemo', radiusMeter: 150 },
-        { point: 'Paguyaman', area: 'Boalemo', radiusMeter: 150 },
-        { point: 'Tibawa', area: 'Gorontalo', radiusMeter: 120 },
-        { point: 'Limboto', area: 'Gorontalo', radiusMeter: 120 },
-        { point: 'Batudaa', area: 'Gorontalo', radiusMeter: 120 },
-        { point: 'Boliyohuto', area: 'Gorontalo', radiusMeter: 120 },
-        { point: 'Kwandang', area: 'Gorontalo Utara', radiusMeter: 150 },
-        { point: 'Bintauna', area: 'Gorontalo Utara', radiusMeter: 150 },
-        { point: 'Kaidipang', area: 'Gorontalo Utara', radiusMeter: 150 },
-        { point: 'Sumalata', area: 'Gorontalo Utara', radiusMeter: 150 }
+        { point: 'Marisa', area: 'Boalemo', radiusMeter: 500 },
+        { point: 'Paguat', area: 'Boalemo', radiusMeter: 500 },
+        { point: 'Tilamuta', area: 'Boalemo', radiusMeter: 500 },
+        { point: 'Paguyaman', area: 'Boalemo', radiusMeter: 500 },
+        { point: 'Tibawa', area: 'Gorontalo', radiusMeter: 500 },
+        { point: 'Limboto', area: 'Gorontalo', radiusMeter: 500 },
+        { point: 'Batudaa', area: 'Gorontalo', radiusMeter: 500 },
+        { point: 'Boliyohuto', area: 'Gorontalo', radiusMeter: 500 },
+        { point: 'Kwandang', area: 'Gorontalo Utara', radiusMeter: 500 },
+        { point: 'Bintauna', area: 'Gorontalo Utara', radiusMeter: 500 },
+        { point: 'Kaidipang', area: 'Gorontalo Utara', radiusMeter: 500 },
+        { point: 'Sumalata', area: 'Gorontalo Utara', radiusMeter: 500 }
     ];
     window.absenType = 'Individu';
     window.lastGeneratedWaText = '';
@@ -1628,15 +1628,164 @@
         }
     };
 
-    window.openMenu = function (key, elem) {
+    window.pendingRouteKey = null;
+
+    window.MENU_SLUG_MAP = {
+        landingPage: 'beranda',
+        dashboard: 'dashboard',
+        absensi: 'absensi',
+        laporanAbsensi: 'laporan-absensi',
+        monitoringGD: 'monitoring-gd',
+        loanPaidPoint: 'loan-paid-point',
+        loanPaidArea: 'loan-paid-area',
+        loanPaidRegional: 'loan-paid-regional',
+        loanPaidBP: 'loan-paid-bp',
+        pencapaianArea: 'pencapaian-area',
+        pencapaianPoint: 'pencapaian-point',
+        pencapaian: 'pencapaian-bp',
+        performaPencapaian: 'performa-pencapaian',
+        approvalPerhari: 'kp-daily',
+        performaKpWeek: 'performa-kp-week',
+        cohort7: 'wob-6',
+        renewal: 'master-leads',
+        kunjunganPlan: 'kunjungan-plan',
+        postDisb: 'postdisb',
+        pelayanan: 'pelayanan',
+        sosialisasi: 'sosialisasi',
+        kunjunganWL: 'kunjungan-eligible',
+        kunjunganDO: 'kunjungan-do',
+        newPar: 'kunjungan-new-par',
+        dpd830: 'dpd-8-30',
+        dpd3160: 'dpd-31-60',
+        dpd6190: 'dpd-61-90',
+        wob: 'kunjungan-wob',
+        validasi: 'validasi-uk-bm',
+        suprise: 'suprise-visit',
+        trackingMaps: 'lokasi-bp'
+    };
+
+    window.getAppBasePath = function () {
+        var p = window.location.pathname || '/';
+        return p.indexOf('/dasboard-gorontalo') === 0 ? '/dasboard-gorontalo/' : '/';
+    };
+
+    window.resolveMenuKeyFromSlug = function (rawSlug) {
+        var clean = String(rawSlug || '').trim().replace(/^\/+|\/+$/g, '').toLowerCase();
+        if (!clean || clean === 'index.html') return 'landingPage';
+        var aliasMap = {
+            'beranda': 'landingPage',
+            'landingpage': 'landingPage',
+            'landing-page': 'landingPage',
+            'home': 'landingPage',
+            'dashboard': 'dashboard',
+            'absensi': 'absensi',
+            'absen': 'absensi',
+            'laporan-absensi': 'laporanAbsensi',
+            'laporanabsensi': 'laporanAbsensi',
+            'monitoring-gd': 'monitoringGD',
+            'monitoringgd': 'monitoringGD',
+            'loan-paid-point': 'loanPaidPoint',
+            'loanpaidpoint': 'loanPaidPoint',
+            'loan-paid-area': 'loanPaidArea',
+            'loanpaidarea': 'loanPaidArea',
+            'loan-paid-regional': 'loanPaidRegional',
+            'loanpaidregional': 'loanPaidRegional',
+            'loan-paid-bp': 'loanPaidBP',
+            'loanpaidbp': 'loanPaidBP',
+            'pencapaian-area': 'pencapaianArea',
+            'pencapaianarea': 'pencapaianArea',
+            'pencapaian-point': 'pencapaianPoint',
+            'pencapaianpoint': 'pencapaianPoint',
+            'pencapaian-bp': 'pencapaian',
+            'pencapaianbp': 'pencapaian',
+            'pencapaian': 'pencapaian',
+            'performa-pencapaian': 'performaPencapaian',
+            'performapencapaian': 'performaPencapaian',
+            'kp-daily': 'approvalPerhari',
+            'kpdaily': 'approvalPerhari',
+            'approvalperhari': 'approvalPerhari',
+            'performa-kp-week': 'performaKpWeek',
+            'performakpweek': 'performaKpWeek',
+            'wob-6': 'cohort7',
+            'wob6': 'cohort7',
+            'cohort7': 'cohort7',
+            'master-leads': 'renewal',
+            'masterleads': 'renewal',
+            'renewal': 'renewal',
+            'kunjungan-plan': 'kunjunganPlan',
+            'kunjunganplan': 'kunjunganPlan',
+            'plan': 'kunjunganPlan',
+            'postdisb': 'postDisb',
+            'post-disb': 'postDisb',
+            'pelayanan': 'pelayanan',
+            'sosialisasi': 'sosialisasi',
+            'kunjungan-eligible': 'kunjunganWL',
+            'kunjunganeligible': 'kunjunganWL',
+            'kunjunganwl': 'kunjunganWL',
+            'kunjungan-do': 'kunjunganDO',
+            'kunjungando': 'kunjunganDO',
+            'kunjungan-new-par': 'newPar',
+            'newpar': 'newPar',
+            'dpd-8-30': 'dpd830',
+            'dpd830': 'dpd830',
+            'dpd-31-60': 'dpd3160',
+            'dpd3160': 'dpd3160',
+            'dpd-61-90': 'dpd6190',
+            'dpd6190': 'dpd6190',
+            'kunjungan-wob': 'wob',
+            'wob': 'wob',
+            'validasi-uk-bm': 'validasi',
+            'validasi': 'validasi',
+            'suprise-visit': 'suprise',
+            'surprise-visit': 'suprise',
+            'suprise': 'suprise',
+            'lokasi-bp': 'trackingMaps',
+            'trackingmaps': 'trackingMaps',
+            'tracking': 'trackingMaps'
+        };
+        if (aliasMap[clean]) return aliasMap[clean];
+        for (var k in window.MENU_SLUG_MAP) {
+            if (window.MENU_SLUG_MAP[k] === clean || k.toLowerCase() === clean) return k;
+        }
+        return 'landingPage';
+    };
+
+    window.syncBrowserUrlForMenu = function (key, skipPush) {
+        if (skipPush || !window.history || typeof window.history.pushState !== 'function') return;
+        try {
+            var basePath = window.getAppBasePath();
+            var slug = (window.MENU_SLUG_MAP && window.MENU_SLUG_MAP[key]) ? window.MENU_SLUG_MAP[key] : String(key || 'beranda').toLowerCase();
+            var targetUrl = basePath + slug;
+            if (window.location.pathname !== targetUrl) {
+                window.history.pushState({ menuKey: key }, '', targetUrl);
+            }
+        } catch (e) { }
+    };
+
+    window.openMenu = function (key, elem, options) {
         if (!window.checkSessionExpiry()) return;
+        options = options || {};
 
         // Proteksi Mode Tamu: Tamu hanya boleh mengakses Beranda dan Dashboard (Revisi Point 1)
         if (!window.currentUser && key !== 'landingPage' && key !== 'dashboard') {
+            window.pendingRouteKey = key;
             window.showToast('🔒 Silakan Login untuk mengakses menu internal ini!');
             if (typeof window.openAuthModal === 'function') window.openAuthModal('login');
             key = 'landingPage';
+            elem = document.querySelector('#sidebar .menu[data-key="landingPage"]');
         }
+
+        if (!elem && key) {
+            elem = document.querySelector('#sidebar .menu[data-key="' + key + '"]');
+            if (elem) {
+                var parentSub = elem.closest('.submenu-container');
+                if (parentSub && parentSub.style.display === 'none') {
+                    parentSub.style.display = 'block';
+                }
+            }
+        }
+
+        window.syncBrowserUrlForMenu(key, !!options.skipPushState);
 
         window.currentKey = key;
         window.isShowingDuplicatesOnly = false;
@@ -3636,24 +3785,63 @@
         var btn = document.getElementById('assistantWidgetBtn');
         if (!btn) return;
 
+        btn.style.position = 'fixed';
+        btn.style.touchAction = 'none';
+
         var isDragging = false;
-        var startX, startY, initialLeft, initialTop;
+        var startX = 0, startY = 0, initialLeft = 0, initialTop = 0;
         var hasMoved = false;
+
+        var getVp = function () {
+            var vv = window.visualViewport;
+            return {
+                w: (vv && vv.width) ? vv.width : (window.innerWidth || document.documentElement.clientWidth || 360),
+                h: (vv && vv.height) ? vv.height : (window.innerHeight || document.documentElement.clientHeight || 640)
+            };
+        };
+
+        var applySavedOrDefaultPos = function (pos) {
+            if (!pos) return;
+            var vp = getVp();
+            var bw = btn.offsetWidth || 55;
+            var bh = btn.offsetHeight || 55;
+            var maxLeft = Math.max(10, vp.w - bw - 10);
+            var maxY = Math.max(10, vp.h - bh - 10);
+
+            var clampedLeft = Math.max(10, Math.min(maxLeft, Number(pos.left) || 10));
+            btn.style.left = clampedLeft + 'px';
+            btn.style.right = 'auto';
+
+            if (pos.anchorBottom && pos.bottom !== undefined) {
+                var clampedBottom = Math.max(10, Math.min(maxY, Number(pos.bottom) || 25));
+                btn.style.bottom = clampedBottom + 'px';
+                btn.style.top = 'auto';
+            } else if (pos.top !== undefined) {
+                var clampedTop = Math.max(10, Math.min(maxY, Number(pos.top) || 10));
+                btn.style.top = clampedTop + 'px';
+                btn.style.bottom = 'auto';
+            }
+        };
 
         var savedPos = localStorage.getItem('asistan_pos');
         if (savedPos) {
             try {
-                var pos = JSON.parse(savedPos);
-                if (pos.left !== undefined && pos.top !== undefined) {
-                    btn.style.left = pos.left + 'px';
-                    btn.style.top = pos.top + 'px';
-                    btn.style.right = 'auto';
-                    btn.style.bottom = 'auto';
-                }
+                applySavedOrDefaultPos(JSON.parse(savedPos));
             } catch (e) { }
         }
 
+        var clampCurrentPos = function () {
+            if (isDragging) return;
+            var curSaved = localStorage.getItem('asistan_pos');
+            if (curSaved) {
+                try { applySavedOrDefaultPos(JSON.parse(curSaved)); } catch (e) { }
+            }
+        };
+        window.addEventListener('resize', clampCurrentPos);
+        window.addEventListener('orientationchange', clampCurrentPos);
+
         var onStart = function (e) {
+            if (e.touches && e.touches.length > 1) return;
             var clientX = e.touches ? e.touches[0].clientX : e.clientX;
             var clientY = e.touches ? e.touches[0].clientY : e.clientY;
             isDragging = true;
@@ -3667,7 +3855,6 @@
 
             btn.style.transition = 'none';
 
-            // Akselerasi Mobile: pasang listener HANYA saat tombol ditekan agar tidak membebani scrolling global
             if (e.touches) {
                 window.addEventListener('touchmove', onMove, { passive: false });
                 window.addEventListener('touchend', onEnd, { passive: true });
@@ -3685,12 +3872,18 @@
             var dx = clientX - startX;
             var dy = clientY - startY;
 
-            if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+            if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
                 hasMoved = true;
             }
+            if (hasMoved && e.cancelable) {
+                e.preventDefault();
+            }
 
-            var newLeft = Math.max(10, Math.min(window.innerWidth - 65, initialLeft + dx));
-            var newTop = Math.max(10, Math.min(window.innerHeight - 65, initialTop + dy));
+            var vp = getVp();
+            var bw = btn.offsetWidth || 55;
+            var bh = btn.offsetHeight || 55;
+            var newLeft = Math.max(10, Math.min(vp.w - bw - 10, initialLeft + dx));
+            var newTop = Math.max(10, Math.min(vp.h - bh - 10, initialTop + dy));
 
             btn.style.left = newLeft + 'px';
             btn.style.top = newTop + 'px';
@@ -3698,22 +3891,31 @@
             btn.style.bottom = 'auto';
         };
 
-        var onEnd = function (e) {
+        var onEnd = function () {
             if (!isDragging) return;
             isDragging = false;
             btn.style.transition = 'transform 0.2s';
 
-            // Lepaskan listener segera setelah sentuhan selesai agar scrolling mobile kembali mulus instan
             window.removeEventListener('touchmove', onMove);
             window.removeEventListener('touchend', onEnd);
             window.removeEventListener('touchcancel', onEnd);
             window.removeEventListener('mousemove', onMove);
             window.removeEventListener('mouseup', onEnd);
 
-            var rect = btn.getBoundingClientRect();
-            localStorage.setItem('asistan_pos', JSON.stringify({ left: Math.round(rect.left), top: Math.round(rect.top) }));
-
-            if (!hasMoved) {
+            if (hasMoved) {
+                var vp = getVp();
+                var rect = btn.getBoundingClientRect();
+                var centerY = rect.top + rect.height / 2;
+                var anchorBottom = centerY > (vp.h / 2);
+                var posObj = {
+                    left: Math.round(rect.left),
+                    top: Math.round(rect.top),
+                    bottom: Math.round(Math.max(10, vp.h - rect.bottom)),
+                    anchorBottom: anchorBottom
+                };
+                applySavedOrDefaultPos(posObj);
+                try { localStorage.setItem('asistan_pos', JSON.stringify(posObj)); } catch (e) { }
+            } else {
                 if (typeof window.toggleAssistantModal === 'function') {
                     window.toggleAssistantModal();
                 }
@@ -5977,13 +6179,18 @@
         var userArea = window.currentUser ? String(window.currentUser.area || '').trim().toLowerCase() : '';
 
         var optionsHtml = '<option value="">-- Pilih Point Master --</option>';
+        var seenPoints = {};
 
         (window.masterPointsList || []).forEach(function (p) {
+            var ptKey = String(p.point || '').trim().toLowerCase();
+            if (!ptKey || seenPoints[ptKey]) return;
             // REVISI POINT 11: AM dan RM bisa akses semua point di Gorontalo; BM dan BP terkunci di Point penempatannya
-            if ((userRole === '3-BM' || userRole === '4-BP' || userRole === '5-BPR' || userRole === '6-BP Buffer') && userPoint && p.point.toLowerCase() !== userPoint) return;
+            if ((userRole === '3-BM' || userRole === '4-BP' || userRole === '5-BPR' || userRole === '6-BP Buffer') && userPoint && ptKey !== userPoint) return;
 
-            optionsHtml += '<option value="' + p.point + '" data-area="' + p.area + '" data-lat="' + (p.latitude || 0) + '" data-lng="' + (p.longitude || 0) + '" data-radius="' + (p.radiusMeter || 100) + '">' +
-                p.point + ' (' + p.area + ' - ' + (p.radiusMeter || 100) + 'm)' +
+            seenPoints[ptKey] = true;
+            var radVal = parseInt(p.radiusMeter, 10) || 500;
+            optionsHtml += '<option value="' + p.point + '" data-point-id="' + (p.pointId || '') + '" data-area="' + p.area + '" data-lat="' + (p.latitude || 0) + '" data-lng="' + (p.longitude || 0) + '" data-radius="' + radVal + '">' +
+                p.point + ' (' + p.area + ' - ' + radVal + 'm)' +
                 '</option>';
         });
 
@@ -6279,10 +6486,10 @@
         var dateStr = ('0' + now.getDate()).slice(-2) + '/' + ('0' + (now.getMonth() + 1)).slice(-2) + '/' + now.getFullYear();
         var timeStr = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2) + ':' + ('0' + now.getSeconds()).slice(-2);
 
-        var radius = 100;
+        var radius = 500;
         if (selPt && selPt.selectedIndex > 0) {
             var opt = selPt.options[selPt.selectedIndex];
-            radius = opt.getAttribute('data-radius') || 100;
+            radius = opt.getAttribute('data-radius') || 500;
         }
         var dist = window.currentDistanceMeters || 0;
 
@@ -6343,13 +6550,13 @@
                 window.currentLng = pos.coords.longitude;
 
                 var selPt = document.getElementById('absenPointSelect');
-                var targetLat = 0, targetLng = 0, maxRadius = 100;
+                var targetLat = 0, targetLng = 0, maxRadius = 500;
 
                 if (selPt && selPt.selectedIndex > 0) {
                     var opt = selPt.options[selPt.selectedIndex];
                     targetLat = parseFloat(opt.getAttribute('data-lat')) || 0;
                     targetLng = parseFloat(opt.getAttribute('data-lng')) || 0;
-                    maxRadius = parseInt(opt.getAttribute('data-radius'), 10) || 100;
+                    maxRadius = parseInt(opt.getAttribute('data-radius'), 10) || 500;
                 }
 
                 if (targetLat && targetLng) {
@@ -6405,9 +6612,9 @@
         var inputStatus = selSt ? selSt.value : 'Hadir';
         var isIzinSakit = (inputStatus === 'Izin' || inputStatus === 'Sakit');
 
+        var selectedOpt = (selPt && selPt.selectedIndex >= 0) ? selPt.options[selPt.selectedIndex] : null;
         if (!isIzinSakit && window.currentDistanceMeters > 0) {
-            var opt = selPt.options[selPt.selectedIndex];
-            var maxRadius = opt ? (parseInt(opt.getAttribute('data-radius'), 10) || 100) : 100;
+            var maxRadius = selectedOpt ? (parseInt(selectedOpt.getAttribute('data-radius'), 10) || 500) : 500;
             if (window.currentDistanceMeters > maxRadius) {
                 window.showLargeAlert('Di Luar Radius Geofencing', 'Anda berada di luar radius point ' + selPt.value + ' (' + window.currentDistanceMeters + 'm dari max ' + maxRadius + 'm). Absensi Hadir tidak diizinkan!', false);
                 return;
@@ -6417,6 +6624,7 @@
         var payload = {
             type: window.absenType,
             point: selPt.value,
+            pointId: selectedOpt ? (selectedOpt.getAttribute('data-point-id') || '') : '',
             statusAbsen: inputStatus,
             keterangan: remInp ? remInp.value : '',
             photoBase64: window.currentAbsensiPhotoBase64,
@@ -7963,7 +8171,9 @@
                     window.closeAuthModal();
                     window.showToast('👋 Selamat datang, ' + res.user.name + ' (' + res.user.role + ')');
                     if (typeof window.updateUserUI === 'function') window.updateUserUI();
-                    if (typeof window.openMenu === 'function') window.openMenu('landingPage');
+                    var nextRouteKey = window.pendingRouteKey || 'landingPage';
+                    window.pendingRouteKey = null;
+                    if (typeof window.openMenu === 'function') window.openMenu(nextRouteKey);
                 } else {
                     window.showLargeAlert('Login Gagal', (res ? res.message : 'NIK atau Password tidak cocok!'), false);
                 }
@@ -9354,6 +9564,64 @@
         if (selPoint) {
             var filteredPts = (window.masterPointsList || []).filter(function (p) {
                 if (!p.point || p.point === '-') return false;
+                if (role === '2-AM' && uArea && p.area && p.area.toLowerCase() !== uArea) return false;
+                if ((role === '3-BM' || role === '4-BP' || role === '5-BPR' || role === '6-BP Buffer') && uPoint) {
+                    return p.point.toLowerCase() === uPoint;
+                }
+                return true;
+            }).map(function (p) { return p.point; }).sort();
+
+            var curPtVal = selPoint.value;
+            selPoint.innerHTML = '<option value="">Semua Point</option>' + filteredPts.map(function (pt) {
+                return '<option value="' + pt + '">' + pt + '</option>';
+            }).join('');
+
+            if ((role === '3-BM' || role === '4-BP' || role === '5-BPR' || role === '6-BP Buffer') && user.point) {
+                selPoint.value = user.point;
+                selPoint.disabled = true;
+            } else if (curPtVal) {
+                selPoint.value = curPtVal;
+            }
+        }
+    };
+
+    window.loadKunjunganPlan = function (forceRefresh) {
+        if (!window.populatePlanFilterDropdowns) return;
+        window.populatePlanFilterDropdowns();
+
+        if (typeof google !== 'undefined' && google.script && google.script.run && typeof google.script.run.getMasterPoints === 'function') {
+            google.script.run.withSuccessHandler(function (pts) {
+                if (pts && pts.length > 0) {
+                    window.masterPointsList = pts;
+                    window.populatePlanFilterDropdowns();
+                }
+            }).getMasterPoints();
+        }
+
+        var dateInput = document.getElementById('filterPlanDate');
+        if (dateInput && !dateInput.value) {
+            dateInput.value = window.kunjunganPlanState.selectedDate;
+        }
+
+        // Jika data sudah dimuat di browser dan bukan forceRefresh, filter langsung di memori client (0ms!)
+        if (!forceRefresh && window.kunjunganPlanState.isLoaded && window.kunjunganPlanState.allRows && window.kunjunganPlanState.allRows.length > 0) {
+            window.applyPlanFilters();
+            return;
+        }
+
+        var user = window.currentUser || {};
+        var role = String(user.role || '').trim();
+        var selArea = document.getElementById('filterPlanArea');
+        var selPoint = document.getElementById('filterPlanPoint');
+
+        var filterArea = selArea ? selArea.value : '';
+        var filterPoint = selPoint ? selPoint.value : '';
+        var filterBP = (role === '4-BP' || role === '5-BPR' || role === '6-BP Buffer') ? (user.name || user.nik) : '';
+
+        window.showGlobalLoader('Memuat data Kunjungan Plan...');
+
+        if (typeof google !== 'undefined' && google.script && google.script.run && typeof google.script.run.getKunjunganPlanData === 'function') {
+            google.script.run.withSuccessHandler(function (res) {
                 window.hideGlobalLoader();
                 if (res && res.status === 'success') {
                     window.kunjunganPlanState.allRows = res.rows || [];
@@ -12118,7 +12386,49 @@
         if (typeof window.initLoginRememberMe === 'function') window.initLoginRememberMe();
         if (typeof window.updateUserUI === 'function') window.updateUserUI();
         if (typeof window.initDraggableAssistant === 'function') window.initDraggableAssistant();
-        if (typeof window.openMenu === 'function') window.openMenu('landingPage');
+        if (typeof google !== 'undefined' && google.script && google.script.run && typeof google.script.run.getMasterPoints === 'function') {
+            google.script.run.withSuccessHandler(function (pts) {
+                if (pts && pts.length > 0) window.masterPointsList = pts;
+            }).getMasterPoints();
+        }
+
+        // Resolving rute awal dari URL (Opsi A GitHub Pages / 404 redirect / ?r=)
+        var initialKey = 'landingPage';
+        try {
+            var redirectSlug = '';
+            try {
+                redirectSlug = sessionStorage.getItem('zettbos_redirect_route') || '';
+                if (redirectSlug) sessionStorage.removeItem('zettbos_redirect_route');
+            } catch (e) { }
+            if (!redirectSlug && window.location.search) {
+                var sp = new URLSearchParams(window.location.search);
+                redirectSlug = sp.get('r') || '';
+            }
+            if (!redirectSlug && window.location.pathname) {
+                var bp = window.getAppBasePath();
+                if (window.location.pathname.indexOf(bp) === 0) {
+                    redirectSlug = window.location.pathname.slice(bp.length);
+                }
+            }
+            if (redirectSlug && typeof window.resolveMenuKeyFromSlug === 'function') {
+                initialKey = window.resolveMenuKeyFromSlug(redirectSlug);
+            }
+        } catch (e) { }
+
+        if (typeof window.openMenu === 'function') {
+            window.openMenu(initialKey, null, { skipPushState: initialKey === 'landingPage' && window.location.pathname === window.getAppBasePath() });
+        }
+
+        window.addEventListener('popstate', function (ev) {
+            if (typeof window.openMenu !== 'function') return;
+            var popKey = (ev && ev.state && ev.state.menuKey) ? ev.state.menuKey : null;
+            if (!popKey && window.location.pathname) {
+                var bp2 = window.getAppBasePath();
+                var slug2 = window.location.pathname.indexOf(bp2) === 0 ? window.location.pathname.slice(bp2.length) : '';
+                popKey = window.resolveMenuKeyFromSlug(slug2);
+            }
+            window.openMenu(popKey || 'landingPage', null, { skipPushState: true });
+        });
 
         if (typeof window.pollOnlineUsers === 'function') {
             setInterval(window.pollOnlineUsers, 25000);

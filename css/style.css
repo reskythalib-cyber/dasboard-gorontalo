@@ -40,8 +40,12 @@
         transition: background 0.25s, color 0.25s;
     }
 
+    html {
+        overflow-x: clip;
+    }
+
     body {
-        overflow-x: hidden;
+        overflow-x: clip;
     }
 
     .app {
@@ -3140,7 +3144,7 @@
     }
 
     .assistant-widget-btn {
-        position: fixed;
+        position: fixed !important;
         bottom: 25px;
         right: 90px;
         width: 55px;
@@ -3157,6 +3161,10 @@
         box-shadow: 0 10px 25px rgba(16, 185, 129, 0.35);
         z-index: 9000;
         transition: transform 0.2s;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
     }
 
     .assistant-widget-btn:hover {
@@ -3618,8 +3626,12 @@
         transition: background 0.25s, color 0.25s;
     }
 
+    html {
+        overflow-x: clip;
+    }
+
     body {
-        overflow-x: hidden;
+        overflow-x: clip;
     }
 
     .app {
@@ -5746,7 +5758,7 @@
     }
 
     .assistant-widget-btn {
-        position: fixed;
+        position: fixed !important;
         bottom: 25px;
         right: 90px;
         width: 55px;
@@ -5763,6 +5775,10 @@
         box-shadow: 0 10px 25px rgba(16, 185, 129, 0.35);
         z-index: 9000;
         transition: transform 0.2s;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
     }
 
     .assistant-widget-btn:hover {

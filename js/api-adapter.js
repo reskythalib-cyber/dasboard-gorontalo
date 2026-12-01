@@ -129,9 +129,9 @@
           btn.innerHTML = btn.dataset.origText || '🔄 Sync Sheet';
         }
         if (res && res.status === 'success') {
-          if (typeof window.showToast === 'function') window.showToast('✓ ' + (res.message || 'Sinkronisasi selesai!'));
+          if (typeof window.showToast === 'function') window.showToast((res.pendingAsync ? '⏳ ' : '✓ ') + (res.message || 'Sinkronisasi selesai!'));
           window.refreshSyncStatusBadge();
-          if (typeof window.loadCurrentData === 'function') window.loadCurrentData(true);
+          if (!res.pendingAsync && typeof window.loadCurrentData === 'function') window.loadCurrentData(true);
         } else {
           if (typeof window.showLargeAlert === 'function') {
             window.showLargeAlert('Info Sync Manual', (res && res.message) ? res.message : 'Gagal sinkronisasi.', false);

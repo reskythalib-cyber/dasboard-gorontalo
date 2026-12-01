@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mengalihkan - Aktivitas Regional Gorontalo</title>
+    <script>
+        (function () {
+            var l = window.location;
+            var path = l.pathname || '/';
+            var repoBase = path.indexOf('/dasboard-gorontalo') === 0 ? '/dasboard-gorontalo/' : '/';
+            var route = path.slice(repoBase.length).replace(/^\/+|\/+$/g, '');
+            try {
+                if (route) sessionStorage.setItem('zettbos_redirect_route', route);
+            } catch (e) { }
+            var target = repoBase + (route ? ('?r=' + encodeURIComponent(route)) : '') + (l.hash || '');
+            l.replace(target);
+        })();
+    </script>
+</head>
+
+<body>
+    <p style="font-family:Inter,system-ui,sans-serif;padding:24px;color:#334155;">
+        Sedang mengalihkan ke halaman Aktivitas Regional Gorontalo...
+    </p>
+</body>
+
+</html>

@@ -2969,6 +2969,21 @@
         if (typeof window.renderTable === 'function') window.renderTable();
     };
 
+    window.formatRenewalKpStatusText = function (rawStatus) {
+        var raw = String(rawStatus || '').trim();
+        if (!raw) return '';
+        var low = raw.toLowerCase();
+        var cleanLabel = raw;
+        if (low.indexOf('sudah cair') !== -1 || low === 'cair' || low.indexOf('sudah dicairkan') !== -1) {
+            cleanLabel = 'Sudah Cair';
+        } else if (low.indexOf('menunggu') !== -1) {
+            cleanLabel = 'Menunggu Pencairan';
+        } else if (low.indexOf('gagal') !== -1) {
+            cleanLabel = 'Gagal Cair';
+        }
+        return 'Sudah di proses [' + cleanLabel + ']';
+    };
+
     window.exportToCSV = function () {
         var dataset = (window.currentKey === 'postDisb') ? window.postDisbList : window.filteredData;
         if (!dataset || dataset.length === 0) {
@@ -2979,8 +2994,51 @@
         var cols = (typeof window.getDisplayColumns === 'function') ? window.getDisplayColumns(window.currentKey, false) : [];
         if (window.currentKey === 'renewal') {
             cols = cols.slice();
-            cols.push({ key: '_status_kp_daily', label: 'STATUS KP DAILY' });
+            var custIdx = -1;
+            for (var ci = 0; ci < cols.length; ci++) {
+                var ck = String(cols[ci].key || '').toLowerCase();
+                if (ck === 'customer_number' || ck === 'customernumber' || ck === 'customerid' || ck === 'nomormitra') {
+                    custIdx = ci;
+                    break;
+                }
+            }
+            var kpColDef = { key: '_status_kp_daily', label: 'STATUS KP DAILY' };
+            if (custIdx !== -1) {
+                cols.splice(custIdx + 1, 0, kpColDef);
+            } else {
+                cols.push(kpColDef);
+            }
+
+            if (typeof XLSX !== 'undefined') {
+                var headerLabels = cols.map(function (c) { return c.label; });
+                var aoa = [headerLabels];
+                dataset.forEach(function (row) {
+                    var rowCells = cols.map(function (col) {
+                        if (col.key === '_status_kp_daily') {
+                            return window.formatRenewalKpStatusText(row.status_proses_kp) || '-';
+                        }
+                        var val = window.getCellValue(row, col.key, col.rawIdx);
+                        return (val !== undefined && val !== null && val !== '') ? String(val) : '-';
+                    });
+                    aoa.push(rowCells);
+                });
+                var wb = XLSX.utils.book_new();
+                var ws = XLSX.utils.aoa_to_sheet(aoa);
+                ws['!cols'] = cols.map(function (col) {
+                    var maxLen = String(col.label || '').length;
+                    for (var ri = 1; ri < Math.min(aoa.length, 50); ri++) {
+                        var len = String(aoa[ri][cols.indexOf(col)] || '').length;
+                        if (len > maxLen) maxLen = len;
+                    }
+                    return { wch: Math.min(42, Math.max(14, maxLen + 3)) };
+                });
+                XLSX.utils.book_append_sheet(wb, ws, 'Master Leads');
+                XLSX.writeFile(wb, 'Master_Leads_Renewal_' + Date.now() + '.xlsx');
+                window.showToast('✓ Berhasil mendownload Excel Master Leads (' + dataset.length + ' data) dengan kolom Status KP terpisah.');
+                return;
+            }
         }
+
         var csvContent = "\uFEFF";
         var headers = cols.map(function (c) { return '"' + c.label + '"'; }).join(",");
         csvContent += headers + "\r\n";
@@ -2988,7 +3046,7 @@
         dataset.forEach(function (row) {
             var rowArray = cols.map(function (col) {
                 if (col.key === '_status_kp_daily') {
-                    var kpVal = row.status_proses_kp || '-';
+                    var kpVal = window.formatRenewalKpStatusText(row.status_proses_kp) || '-';
                     return '"' + String(kpVal).replace(/"/g, '""') + '"';
                 }
                 var val = window.getCellValue(row, col.key, col.rawIdx) || '-';
@@ -4913,10 +4971,28 @@
             return '<strong>' + cName + '</strong>' + callIcon + dupBadge + funnelBadge;
         }
 
-        if (col.key === 'customer_number' || col.key === 'customernumber') {
+        if (col.key === 'customer_number' || col.key === 'customernumber' || col.key === 'customerid' || col.key === 'nomormitra') {
             var cNum = String(val || '-');
-            var kpBadge = (window.currentKey === 'renewal' && row.status_proses_kp) ?
-                '<div style="font-size:11px; color:#15803d; font-weight:750; margin-top:2px;">Sudah di Proses - [' + row.status_proses_kp + ']</div>' : '';
+            var kpBadge = '';
+            if (window.currentKey === 'renewal' && row.status_proses_kp) {
+                var kpText = (typeof window.formatRenewalKpStatusText === 'function')
+                    ? window.formatRenewalKpStatusText(row.status_proses_kp)
+                    : ('Sudah di proses [' + row.status_proses_kp + ']');
+                var kpLow = kpText.toLowerCase();
+                var kpColor = '#15803d';
+                var kpBg = '#dcfce7';
+                var kpBorder = 'rgba(22,163,74,0.35)';
+                if (kpLow.indexOf('gagal') !== -1) {
+                    kpColor = '#b91c1c';
+                    kpBg = '#fee2e2';
+                    kpBorder = 'rgba(220,38,38,0.35)';
+                } else if (kpLow.indexOf('menunggu') !== -1) {
+                    kpColor = '#b45309';
+                    kpBg = '#fef3c7';
+                    kpBorder = 'rgba(217,119,6,0.35)';
+                }
+                kpBadge = '<div style="margin-top:4px;"><span style="display:inline-block; font-size:10.5px; color:' + kpColor + '; background:' + kpBg + '; border:1px solid ' + kpBorder + '; border-radius:6px; padding:2px 6px; font-weight:800; line-height:1.25;">' + kpText + '</span></div>';
+            }
             return cNum + kpBadge;
         }
 
@@ -6850,6 +6926,7 @@
 
     window.loadAbsensiSummaryReport = function () {
         var tBody = document.getElementById('lapSummaryTableBody');
+        var tFoot = document.getElementById('lapSummaryTableFoot');
         if (!tBody) return;
 
         var sDate = document.getElementById('lapDateFrom') ? document.getElementById('lapDateFrom').value : '';
@@ -6859,50 +6936,74 @@
         var fPt = document.getElementById('lapFilterPoint') ? document.getElementById('lapFilterPoint').value : '';
         var fBP = document.getElementById('lapFilterBP') ? document.getElementById('lapFilterBP').value : '';
 
-        tBody.innerHTML = '<tr><td colspan="13" class="empty">Mengkalkulasi rekapitulasi kehadiran personil...</td></tr>';
+        tBody.innerHTML = '<tr><td colspan="12" class="empty">Mengkalkulasi rekapitulasi kehadiran personil...</td></tr>';
+        if (tFoot) tFoot.innerHTML = '';
 
         if (typeof google !== 'undefined' && google.script && google.script.run && typeof google.script.run.getAbsensiSummaryReport === 'function') {
             google.script.run.withSuccessHandler(function (list) {
+                window.absensiSummaryData = list || [];
                 if (!list || list.length === 0) {
-                    tBody.innerHTML = '<tr><td colspan="13" class="empty">Tidak ada data absensi yang sesuai filter.</td></tr>';
+                    tBody.innerHTML = '<tr><td colspan="12" class="empty">Tidak ada data absensi yang sesuai filter.</td></tr>';
                     return;
                 }
 
-                tBody.innerHTML = list.map(function (item) {
-                    var photoBtn = (item.canViewPhoto && item.latestPhoto) ?
-                        '<button type="button" class="absen-photo-btn" onclick="window.openPhotoViewerModal(\'' + item.latestPhoto + '\', \'Dokumentasi Presensi ' + item.name + '\')">📷 Foto</button>' : '-';
+                var sumH = 0, sumT = 0, sumI = 0, sumS = 0, sumA = 0, sumTot = 0;
 
-                    // Format riwayat per hari dan keterangan eksplisit untuk lembar cetak
-                    var riwayatHtml = '-';
-                    if (item.dailyRecords && item.dailyRecords.length > 0) {
-                        riwayatHtml = '<div style="font-size:10px; max-width:240px; white-space:normal; line-height:1.35;">' +
-                            item.dailyRecords.map(function (d) {
-                                var badgeColor = (d.status === 'Hadir') ? '#15803d' : (d.status === 'Terlambat') ? '#b45309' : (d.status === 'Izin') ? '#0284c7' : '#b91c1c';
-                                var ketStr = (d.keterangan && d.keterangan !== '-') ? (' (' + d.keterangan + ')') : '';
-                                var wStr = d.waktu ? (' ' + d.waktu.substring(0, 5) + ' WITA') : '';
-                                return '<span style="color:' + badgeColor + ';font-weight:750;">' + d.tanggal.substring(0, 5) + ': ' + d.status + wStr + '</span>' + ketStr;
-                            }).join('; ') +
-                            '</div>';
-                    }
+                tBody.innerHTML = list.map(function (item, idx) {
+                    var safeNameAttr = String(item.name || '').replace(/'/g, "\\'");
+                    var safeNikAttr = String(item.nik || '').replace(/'/g, "\\'");
+                    var safePhotoAttr = String(item.latestPhoto || '').replace(/'/g, "\\'");
+                    var photoBtn = (item.canViewPhoto && item.latestPhoto) ?
+                        '<button type="button" class="absen-photo-btn" onclick="window.openPhotoViewerModal(\'' + safePhotoAttr + '\', \'Dokumentasi Presensi ' + safeNameAttr + '\')">📷 Foto</button>' : '-';
+
+                    var alphaCnt = Number(item.tanpaKeterangan || item.alpha || 0);
+                    var hadirCnt = Number(item.hadir || 0);
+                    var terlambatCnt = Number(item.terlambat || 0);
+                    var izinCnt = Number(item.izin || 0);
+                    var sakitCnt = Number(item.sakit || 0);
+                    var totCnt = Number(item.total || 0);
+                    var pctHadir = totCnt > 0 ? (((hadirCnt + terlambatCnt) / totCnt) * 100).toFixed(1) + '%' : '0.0%';
+
+                    sumH += hadirCnt;
+                    sumT += terlambatCnt;
+                    sumI += izinCnt;
+                    sumS += sakitCnt;
+                    sumA += alphaCnt;
+                    sumTot += totCnt;
 
                     return '<tr>' +
-                        '<td><strong>' + item.name + '</strong></td>' +
+                        '<td class="print-only-col" style="display:none; text-align:center; font-weight:700;">' + (idx + 1) + '</td>' +
+                        '<td><strong>' + (item.name || '-') + '</strong></td>' +
                         '<td><span class="badge-pill info">' + (item.role || 'Karyawan') + '</span></td>' +
-                        '<td>' + item.point + '</td>' +
-                        '<td>' + item.area + '</td>' +
-                        '<td style="color:#16a34a;font-weight:800;">' + item.hadir + '</td>' +
-                        '<td style="color:#d97706;font-weight:800;">' + item.terlambat + '</td>' +
-                        '<td style="color:#2563eb;font-weight:800;">' + item.izin + '</td>' +
-                        '<td style="color:#dc2626;font-weight:800;">' + item.sakit + '</td>' +
-                        '<td style="color:#991b1b;font-weight:850;">' + (item.tanpaKeterangan || item.alpha || 0) + '</td>' +
-                        '<td><strong>' + item.total + ' Hari</strong></td>' +
-                        '<td>' + riwayatHtml + '</td>' +
-                        '<td class="no-print">' + photoBtn + '</td>' +
+                        '<td>' + (item.point || '-') + '</td>' +
+                        '<td>' + (item.area || '-') + '</td>' +
+                        '<td style="color:#16a34a;font-weight:800;text-align:center;">' + hadirCnt + '</td>' +
+                        '<td style="color:#d97706;font-weight:800;text-align:center;">' + terlambatCnt + '</td>' +
+                        '<td style="color:#2563eb;font-weight:800;text-align:center;">' + izinCnt + '</td>' +
+                        '<td style="color:#dc2626;font-weight:800;text-align:center;">' + sakitCnt + '</td>' +
+                        '<td style="color:#991b1b;font-weight:850;text-align:center;">' + alphaCnt + '</td>' +
+                        '<td style="text-align:center;"><strong>' + totCnt + ' Hari</strong></td>' +
+                        '<td class="print-only-col" style="display:none; text-align:center; font-weight:750;">' + pctHadir + '</td>' +
+                        '<td class="no-print" style="text-align:center;">' + photoBtn + '</td>' +
                         '<td class="no-print" style="text-align:center;">' +
-                        '<button type="button" class="action-detail-btn" onclick="window.openAbsensiHistoryModal(\'' + item.nik + '\', \'' + item.name + '\')">🔍 Rincian</button>' +
+                        '<button type="button" class="action-detail-btn" onclick="window.openAbsensiHistoryModal(\'' + safeNikAttr + '\', \'' + safeNameAttr + '\')">🔍 Rincian</button>' +
                         '</td>' +
                         '</tr>';
                 }).join('');
+
+                if (tFoot) {
+                    var avgPct = sumTot > 0 ? (((sumH + sumT) / sumTot) * 100).toFixed(1) + '%' : '0.0%';
+                    tFoot.innerHTML = '<tr>' +
+                        '<td colspan="5" style="text-align:right; font-weight:850;">TOTAL KESELURUHAN (' + list.length + ' Personil)</td>' +
+                        '<td style="text-align:center; color:#15803d;">' + sumH + '</td>' +
+                        '<td style="text-align:center; color:#b45309;">' + sumT + '</td>' +
+                        '<td style="text-align:center; color:#1d4ed8;">' + sumI + '</td>' +
+                        '<td style="text-align:center; color:#b91c1c;">' + sumS + '</td>' +
+                        '<td style="text-align:center; color:#7f1d1d;">' + sumA + '</td>' +
+                        '<td style="text-align:center;">' + sumTot + ' Hari</td>' +
+                        '<td style="text-align:center;">' + avgPct + '</td>' +
+                        '</tr>';
+                }
             }).getAbsensiSummaryReport(window.currentUser, sDate, eDate, selM, fAr, fPt, fBP);
         }
     };
@@ -6976,6 +7077,108 @@
         if (elSampai) elSampai.textContent = (inpSampai && inpSampai.value) ? inpSampai.value : 'Akhir Periode';
         if (elPoint) elPoint.textContent = (selPoint && selPoint.selectedOptions && selPoint.selectedOptions[0]) ? selPoint.selectedOptions[0].text : 'Semua Point';
         if (elArea) elArea.textContent = (selArea && selArea.selectedOptions && selArea.selectedOptions[0]) ? selArea.selectedOptions[0].text : 'Semua Area';
+
+        var list = Array.isArray(window.absensiSummaryData) ? window.absensiSummaryData : [];
+        var kpiStrip = document.getElementById('printAbsensiKpiStrip');
+        var appendixEl = document.getElementById('printAbsensiDailyAppendix');
+
+        var totalH = 0, totalT = 0, totalI = 0, totalS = 0, totalA = 0, totalD = 0;
+        list.forEach(function (it) {
+            totalH += Number(it.hadir || 0);
+            totalT += Number(it.terlambat || 0);
+            totalI += Number(it.izin || 0);
+            totalS += Number(it.sakit || 0);
+            totalA += Number(it.tanpaKeterangan || it.alpha || 0);
+            totalD += Number(it.total || 0);
+        });
+        var pctAll = totalD > 0 ? (((totalH + totalT) / totalD) * 100).toFixed(1) + '%' : '0.0%';
+
+        if (kpiStrip) {
+            kpiStrip.innerHTML =
+                '<div class="print-kpi-box"><div class="print-kpi-label">Total Personil</div><div class="print-kpi-val">' + list.length + '</div></div>' +
+                '<div class="print-kpi-box"><div class="print-kpi-label">Hadir</div><div class="print-kpi-val" style="color:#15803d;">' + totalH + '</div></div>' +
+                '<div class="print-kpi-box"><div class="print-kpi-label">Terlambat</div><div class="print-kpi-val" style="color:#b45309;">' + totalT + '</div></div>' +
+                '<div class="print-kpi-box"><div class="print-kpi-label">Izin</div><div class="print-kpi-val" style="color:#1d4ed8;">' + totalI + '</div></div>' +
+                '<div class="print-kpi-box"><div class="print-kpi-label">Sakit</div><div class="print-kpi-val" style="color:#b91c1c;">' + totalS + '</div></div>' +
+                '<div class="print-kpi-box"><div class="print-kpi-label">Tanpa Ket.</div><div class="print-kpi-val" style="color:#7f1d1d;">' + totalA + '</div></div>' +
+                '<div class="print-kpi-box"><div class="print-kpi-label">% Kehadiran</div><div class="print-kpi-val" style="color:#582583;">' + pctAll + '</div></div>';
+        }
+
+        if (appendixEl) {
+            var parseDateSortKey = function (tgl) {
+                var m = String(tgl || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+                if (!m) return String(tgl || '');
+                return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+            };
+            var getHariIndo = function (tgl) {
+                var m = String(tgl || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+                if (!m) return '-';
+                var dt = new Date(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10));
+                var days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+                return days[dt.getDay()] || '-';
+            };
+            var escHtml = function (v) {
+                return String(v || '-').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            };
+
+            if (list.length === 0) {
+                appendixEl.innerHTML = '';
+            } else {
+                var appHtml = '<div class="print-section-heading">II. LAMPIRAN RINCIAN RIWAYAT PRESENSI HARIAN PER PERSONIL</div>';
+                list.forEach(function (item, idx) {
+                    var recs = Array.isArray(item.dailyRecords) ? item.dailyRecords.slice() : [];
+                    recs.sort(function (a, b) {
+                        var ka = parseDateSortKey(a.tanggal);
+                        var kb = parseDateSortKey(b.tanggal);
+                        return ka < kb ? -1 : (ka > kb ? 1 : 0);
+                    });
+
+                    var alphaCnt = Number(item.tanpaKeterangan || item.alpha || 0);
+                    appHtml += '<div class="print-person-block">' +
+                        '<div class="print-person-header">' +
+                        '<div><strong>' + (idx + 1) + '. ' + escHtml(item.name) + '</strong> <span style="color:#582583;font-weight:700;">(' + escHtml(item.role || 'Karyawan') + ')</span> • ' + escHtml(item.point) + ' (' + escHtml(item.area) + ')</div>' +
+                        '<div class="print-person-stats">Hadir: ' + (item.hadir || 0) + ' | Terlambat: ' + (item.terlambat || 0) + ' | Izin: ' + (item.izin || 0) + ' | Sakit: ' + (item.sakit || 0) + ' | Alpa: ' + alphaCnt + ' | Total: ' + (item.total || 0) + ' Hr</div>' +
+                        '</div>' +
+                        '<table class="print-daily-table">' +
+                        '<thead><tr>' +
+                        '<th style="width:32px; text-align:center;">NO</th>' +
+                        '<th style="width:90px; text-align:center;">TANGGAL</th>' +
+                        '<th style="width:75px; text-align:center;">HARI</th>' +
+                        '<th style="width:95px; text-align:center;">JAM MASUK</th>' +
+                        '<th style="width:130px; text-align:center;">STATUS</th>' +
+                        '<th>KETERANGAN / CATATAN</th>' +
+                        '</tr></thead><tbody>';
+
+                    if (recs.length === 0) {
+                        appHtml += '<tr><td colspan="6" style="text-align:center; color:#64748b;">Tidak ada catatan harian pada periode filter ini.</td></tr>';
+                    } else {
+                        recs.forEach(function (d, di) {
+                            var st = String(d.status || '-');
+                            var pBg = '#dcfce7', pCol = '#15803d';
+                            if (st === 'Terlambat') { pBg = '#fef3c7'; pCol = '#b45309'; }
+                            else if (st === 'Izin') { pBg = '#e0f2fe'; pCol = '#0369a1'; }
+                            else if (st === 'Sakit') { pBg = '#fee2e2'; pCol = '#b91c1c'; }
+                            else if (st === 'Tanpa Keterangan' || st === 'Alpa') { pBg = '#fee2e2'; pCol = '#991b1b'; }
+
+                            var jamTxt = d.waktu ? (String(d.waktu).substring(0, 5) + ' WITA') : '-';
+                            var ketTxt = (d.keterangan && d.keterangan !== '-') ? d.keterangan : 'Presensi tercatat sesuai jadwal';
+
+                            appHtml += '<tr>' +
+                                '<td style="text-align:center;">' + (di + 1) + '</td>' +
+                                '<td style="text-align:center; font-weight:700;">' + escHtml(d.tanggal) + '</td>' +
+                                '<td style="text-align:center;">' + getHariIndo(d.tanggal) + '</td>' +
+                                '<td style="text-align:center;">' + escHtml(jamTxt) + '</td>' +
+                                '<td style="text-align:center;"><span class="print-status-pill" style="background:' + pBg + '; color:' + pCol + ';">' + escHtml(st) + '</span></td>' +
+                                '<td>' + escHtml(ketTxt) + '</td>' +
+                                '</tr>';
+                        });
+                    }
+
+                    appHtml += '</tbody></table></div>';
+                });
+                appendixEl.innerHTML = appHtml;
+            }
+        }
 
         window.print();
     };
@@ -9776,10 +9979,19 @@
 
         var targetDate = window.kunjunganPlanState.selectedDate || '';
         var isAllDates = (window.kunjunganPlanState.currentDatePreset === 'all' || !targetDate);
+        var normPlanDateIso = function (val) {
+            var s = String(val || '').trim();
+            if (!s) return '';
+            if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.substring(0, 10);
+            var m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+            if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+            return s;
+        };
 
         var filtered = allItems.filter(function (it) {
+            if (!it || (it.status && String(it.status).toLowerCase() === 'deleted')) return false;
             if (!isAllDates) {
-                var rowDate = String(it.tanggal || '').trim();
+                var rowDate = normPlanDateIso(it.dateIso || it.tanggal || '');
                 if (rowDate && rowDate !== targetDate) return false;
             }
 
@@ -9850,6 +10062,7 @@
 
         window.updateKunjunganPlanKpiCards(dynamicSummary);
         window.kunjunganPlanState.filteredItems = filtered;
+        window.kunjunganPlanState.filteredData = filtered;
         window.kunjunganPlanState.items = filtered;
         window.renderKunjunganPlanTable(filtered);
     };
@@ -10095,6 +10308,7 @@
 
     window.savePlanFormDraft = function () {
         try {
+            if (window.kunjunganPlanState && window.kunjunganPlanState.isRestoringDraft) return;
             var form = document.getElementById('formInputKunjunganPlan');
             if (!form) return;
             var tgl = document.getElementById('planFormTanggal') ? document.getElementById('planFormTanggal').value : '';
@@ -10102,7 +10316,12 @@
             var pt = document.getElementById('planFormPoint') ? document.getElementById('planFormPoint').value : '';
             var bp = document.getElementById('planFormBp') ? document.getElementById('planFormBp').value : '';
             var camp = document.getElementById('planFormCampaign') ? document.getElementById('planFormCampaign').value : '';
-            var mSel = document.getElementById('planFormMitraSelect') ? document.getElementById('planFormMitraSelect').value : '';
+            var mSelEl = document.getElementById('planFormMitraSelect');
+            var mSel = mSelEl ? mSelEl.value : '';
+            var mOpt = (mSelEl && mSel !== '' && mSelEl.selectedOptions && mSelEl.selectedOptions.length > 0) ? mSelEl.selectedOptions[0] : null;
+            var mitraCustNum = mOpt ? (mOpt.getAttribute('data-custnum') || '') : '';
+            var mitraLoanId = mOpt ? (mOpt.getAttribute('data-loanid') || '') : '';
+            var mitraName = mOpt ? (mOpt.getAttribute('data-name') || '') : '';
             var mSearch = document.getElementById('planFormMitraSearch') ? document.getElementById('planFormMitraSearch').value : '';
             var manNama = document.getElementById('planFormManualNama') ? document.getElementById('planFormManualNama').value : '';
             var manMaj = (document.getElementById('planFormManualMajelisSearch') ? document.getElementById('planFormManualMajelisSearch').value : '') || (document.getElementById('planFormManualMajelis') ? document.getElementById('planFormManualMajelis').value : '');
@@ -10113,8 +10332,15 @@
             var pengganti = document.getElementById('planFormMitraPengganti') ? document.getElementById('planFormMitraPengganti').value : '';
             var penggantiMaj = (document.getElementById('planFormPenggantiMajelisSearch') ? document.getElementById('planFormPenggantiMajelisSearch').value : '') || (document.getElementById('planFormPenggantiMajelis') ? document.getElementById('planFormPenggantiMajelis').value : '');
 
-            // Hanya simpan jika ada isian yang relevan
-            if (manNama || mSel || manMaj || pengganti || penggantiMaj || (plf && plf !== 'Rp 0' && plf !== '0')) {
+            var hasDraft = !!(
+                pt || bp || (camp && camp !== 'Renewal') || mSel || mSearch ||
+                manNama || manMaj || manCust || manLoan ||
+                (plf && plf !== 'Rp 0' && plf !== '0') ||
+                pengganti || penggantiMaj ||
+                (jam && jam !== '09:00') || (kes && kes !== 'Siap Proses')
+            );
+
+            if (hasDraft) {
                 var draft = {
                     tanggal: tgl,
                     jam: jam,
@@ -10122,6 +10348,9 @@
                     bp: bp,
                     campaign: camp,
                     mitraSelect: mSel,
+                    mitraCustNum: mitraCustNum,
+                    mitraLoanId: mitraLoanId,
+                    mitraName: mitraName,
                     mitraSearch: mSearch,
                     manualNama: manNama,
                     manualMajelis: manMaj,
@@ -10143,6 +10372,7 @@
     window.clearPlanFormDraft = function (silent) {
         try {
             localStorage.removeItem('kunjungan_plan_draft_data');
+            if (window.kunjunganPlanState) window.kunjunganPlanState.pendingDraftRestore = null;
             var notice = document.getElementById('planDraftNotice');
             if (notice) notice.style.display = 'none';
         } catch (e) { }
@@ -10167,6 +10397,7 @@
         if (penggantiMajHid) penggantiMajHid.value = '';
         var detailsBox = document.getElementById('planLeadsMitraDetails');
         if (detailsBox) detailsBox.style.display = 'none';
+        window.openModalInputKunjunganPlan();
         if (typeof window.showToast === 'function') {
             window.showToast('Draf isian berhasil dibersihkan.');
         }
@@ -10184,6 +10415,11 @@
             var raw = localStorage.getItem('kunjungan_plan_draft_data');
             if (raw) savedDraft = JSON.parse(raw);
         } catch (e) { }
+
+        if (window.kunjunganPlanState) {
+            window.kunjunganPlanState.isRestoringDraft = true;
+            window.kunjunganPlanState.pendingDraftRestore = savedDraft ? Object.assign({}, savedDraft) : null;
+        }
 
         var form = document.getElementById('formInputKunjunganPlan');
         if (!savedDraft && form) form.reset();
@@ -10240,9 +10476,50 @@
             }
         }
 
+        // Pulihkan isian teks/angka dari draf sebelum & sesudah point load
+        if (savedDraft) {
+            var notice = document.getElementById('planDraftNotice');
+            if (notice) notice.style.display = 'flex';
+            if (savedDraft.manualNama !== undefined) {
+                var elManNama = document.getElementById('planFormManualNama');
+                if (elManNama) elManNama.value = savedDraft.manualNama || '';
+            }
+            if (savedDraft.manualMajelis !== undefined) {
+                var elManMaj = document.getElementById('planFormManualMajelisSearch');
+                if (elManMaj) elManMaj.value = savedDraft.manualMajelis || '';
+                var elManMajHid = document.getElementById('planFormManualMajelis');
+                if (elManMajHid) elManMajHid.value = savedDraft.manualMajelis || '';
+            }
+            if (savedDraft.manualCustNum !== undefined) {
+                var elManCust = document.getElementById('planFormManualCustNum');
+                if (elManCust) elManCust.value = savedDraft.manualCustNum || '';
+            }
+            if (savedDraft.manualLoanId !== undefined) {
+                var elManLoan = document.getElementById('planFormManualIdLoan');
+                if (elManLoan) elManLoan.value = savedDraft.manualLoanId || '';
+            }
+            if (savedDraft.plafond !== undefined) {
+                var elPlf = document.getElementById('planFormPlafond');
+                if (elPlf) elPlf.value = savedDraft.plafond || '';
+            }
+            if (savedDraft.mitraPengganti !== undefined) {
+                var elPeng = document.getElementById('planFormMitraPengganti');
+                if (elPeng) elPeng.value = savedDraft.mitraPengganti || '';
+            }
+            if (savedDraft.penggantiMajelis !== undefined) {
+                var elPengMaj = document.getElementById('planFormPenggantiMajelisSearch');
+                if (elPengMaj) elPengMaj.value = savedDraft.penggantiMajelis || '';
+                var elPengMajHid = document.getElementById('planFormPenggantiMajelis');
+                if (elPengMajHid) elPengMajHid.value = savedDraft.penggantiMajelis || '';
+            }
+        } else {
+            var notice = document.getElementById('planDraftNotice');
+            if (notice) notice.style.display = 'none';
+        }
+
         var defaultPoint = ((role === '3-BM' || isBpRole) && user.point) ? (pointSel && pointSel.value ? pointSel.value : String(user.point).trim()) : (pointSel ? pointSel.value : '');
         if (defaultPoint) {
-            window.onPlanPointChange(defaultPoint);
+            window.onPlanPointChange(defaultPoint, { isDraftRestore: !!savedDraft });
         } else {
             var bpSel = document.getElementById('planFormBp');
             if (bpSel) bpSel.innerHTML = '<option value="">Pilih Point terlebih dahulu</option>';
@@ -10250,45 +10527,8 @@
             if (campSel) campSel.innerHTML = '<option value="">Pilih Point terlebih dahulu</option>';
         }
 
-        // Pulihkan isian lain dari draf jika ada
-        if (savedDraft) {
-            var notice = document.getElementById('planDraftNotice');
-            if (notice) notice.style.display = 'flex';
-            if (savedDraft.manualNama) {
-                var elManNama = document.getElementById('planFormManualNama');
-                if (elManNama) elManNama.value = savedDraft.manualNama;
-            }
-            if (savedDraft.manualMajelis) {
-                var elManMaj = document.getElementById('planFormManualMajelisSearch');
-                if (elManMaj) elManMaj.value = savedDraft.manualMajelis;
-                var elManMajHid = document.getElementById('planFormManualMajelis');
-                if (elManMajHid) elManMajHid.value = savedDraft.manualMajelis;
-            }
-            if (savedDraft.manualCustNum) {
-                var elManCust = document.getElementById('planFormManualCustNum');
-                if (elManCust) elManCust.value = savedDraft.manualCustNum;
-            }
-            if (savedDraft.manualLoanId) {
-                var elManLoan = document.getElementById('planFormManualIdLoan');
-                if (elManLoan) elManLoan.value = savedDraft.manualLoanId;
-            }
-            if (savedDraft.plafond) {
-                var elPlf = document.getElementById('planFormPlafond');
-                if (elPlf) elPlf.value = savedDraft.plafond;
-            }
-            if (savedDraft.mitraPengganti) {
-                var elPeng = document.getElementById('planFormMitraPengganti');
-                if (elPeng) elPeng.value = savedDraft.mitraPengganti;
-            }
-            if (savedDraft.penggantiMajelis) {
-                var elPengMaj = document.getElementById('planFormPenggantiMajelisSearch');
-                if (elPengMaj) elPengMaj.value = savedDraft.penggantiMajelis;
-                var elPengMajHid = document.getElementById('planFormPenggantiMajelis');
-                if (elPengMajHid) elPengMajHid.value = savedDraft.penggantiMajelis;
-            }
-        } else {
-            var notice = document.getElementById('planDraftNotice');
-            if (notice) notice.style.display = 'none';
+        if (window.kunjunganPlanState) {
+            window.kunjunganPlanState.isRestoringDraft = false;
         }
 
         // Pasang event listener auto-save pada form
@@ -10303,12 +10543,29 @@
     };
 
     window.closeModalInputKunjunganPlan = function () {
+        if (typeof window.savePlanFormDraft === 'function') {
+            window.savePlanFormDraft();
+        }
+        ['planFormMitraSuggestions', 'planFormManualMajelisSuggestions', 'planFormPenggantiMajelisSuggestions'].forEach(function (id) {
+            var el = document.getElementById(id);
+            if (el) el.style.display = 'none';
+        });
         var modal = document.getElementById('modalInputKunjunganPlan');
         if (modal) modal.style.display = 'none';
     };
 
-    window.onPlanPointChange = function (pointName) {
-        if (!pointName) return;
+    window.onPlanPointChange = function (pointName, opts) {
+        var isDraftRestore = !!(opts && opts.isDraftRestore);
+        if (!isDraftRestore && window.kunjunganPlanState) {
+            window.kunjunganPlanState.pendingDraftRestore = null;
+        }
+        if (!pointName) {
+            var bpEmpty = document.getElementById('planFormBp');
+            if (bpEmpty) bpEmpty.innerHTML = '<option value="">Pilih Point terlebih dahulu</option>';
+            var campEmpty = document.getElementById('planFormCampaign');
+            if (campEmpty) campEmpty.innerHTML = '<option value="">Pilih Point terlebih dahulu</option>';
+            return;
+        }
 
         var user = window.currentUser || {};
         var role = String(user.role || '').trim();
@@ -10372,6 +10629,11 @@
             return '<option value="' + b.name + '" data-nik="' + (b.nik || '') + '" data-phone="' + (b.phone || '') + '">' + b.name + ' (' + (b.role || 'BP') + ')</option>';
         }).join('');
         bpSel.innerHTML = html;
+
+        var draft = window.kunjunganPlanState ? window.kunjunganPlanState.pendingDraftRestore : null;
+        if (draft && draft.bp) {
+            window.selectSelectOptionInsensitive(bpSel, draft.bp);
+        }
     };
 
     window.applyLeadsOptionsToForm = function (leadsData) {
@@ -10387,16 +10649,21 @@
         html += '<option value="Mitra TS">Mitra TS (Input Manual)</option>';
 
         campSel.innerHTML = html;
-        campSel.value = 'Renewal';
+
+        var draft = window.kunjunganPlanState ? window.kunjunganPlanState.pendingDraftRestore : null;
+        var targetCampaign = (draft && draft.campaign) ? draft.campaign : 'Renewal';
+        if (!window.selectSelectOptionInsensitive(campSel, targetCampaign)) {
+            campSel.value = 'Renewal';
+        }
 
         // Populasi Majelis dari Master Leads ke Dropdown Proyeksi & Input Manual
         var majelisList = (leadsData && leadsData.majelisList) ? leadsData.majelisList : [];
         window.kunjunganPlanState.lastMajelisList = majelisList;
 
         var sSearch1 = document.getElementById('planFormPenggantiMajelisSearch');
-        if (sSearch1) sSearch1.value = '';
+        if (sSearch1) sSearch1.value = (draft && draft.penggantiMajelis) ? draft.penggantiMajelis : '';
         var sSearch2 = document.getElementById('planFormManualMajelisSearch');
-        if (sSearch2) sSearch2.value = '';
+        if (sSearch2) sSearch2.value = (draft && draft.manualMajelis) ? draft.manualMajelis : '';
 
         var selPengganti = document.getElementById('planFormPenggantiMajelisSelect');
         if (selPengganti) {
@@ -10418,7 +10685,7 @@
             selManual.innerHTML = mOpt;
         }
 
-        window.onPlanCampaignChange('Renewal');
+        window.onPlanCampaignChange(campSel.value, { isDraftRestore: !!draft });
     };
 
     window.getMajelisSuggestionList = function () {
@@ -10552,7 +10819,9 @@
         }
     };
 
-    window.onPlanCampaignChange = function (campaignVal) {
+    window.onPlanCampaignChange = function (campaignVal, opts) {
+        var isDraftRestore = !!(opts && opts.isDraftRestore);
+        var draft = (isDraftRestore && window.kunjunganPlanState) ? window.kunjunganPlanState.pendingDraftRestore : null;
         var groupLeads = document.getElementById('planGroupLeadsMitra');
         var groupManual = document.getElementById('planGroupManualMitra');
         var pointSel = document.getElementById('planFormPoint');
@@ -10566,6 +10835,7 @@
             if (mitraSel) mitraSel.innerHTML = '<option value="">-</option>';
             var detailsBox = document.getElementById('planLeadsMitraDetails');
             if (detailsBox) detailsBox.style.display = 'none';
+            if (draft && window.kunjunganPlanState) window.kunjunganPlanState.pendingDraftRestore = null;
             return;
         }
 
@@ -10603,7 +10873,7 @@
         window.kunjunganPlanState.currentFilteredMitras = filteredMitras;
 
         var sInp = document.getElementById('planFormMitraSearch');
-        if (sInp) sInp.value = '';
+        if (sInp) sInp.value = (draft && draft.mitraSearch) ? draft.mitraSearch : '';
         var badge = document.getElementById('planMitraCountBadge');
         if (badge) badge.textContent = filteredMitras.length + ' Mitra';
 
@@ -10629,9 +10899,41 @@
 
         var detailsBox = document.getElementById('planLeadsMitraDetails');
         if (detailsBox) detailsBox.style.display = 'none';
+
+        if (draft) {
+            if (draft.mitraSearch && typeof window.filterPlanMitraOptions === 'function') {
+                window.filterPlanMitraOptions(draft.mitraSearch, { hideSuggestions: true });
+            }
+            if (mitraSel && filteredMitras.length > 0) {
+                var matchedIdx = '';
+                var dCust = String(draft.mitraCustNum || '').trim();
+                var dLoan = String(draft.mitraLoanId || '').trim();
+                var dName = String(draft.mitraName || '').trim().toLowerCase();
+                for (var oi = 0; oi < mitraSel.options.length; oi++) {
+                    var o = mitraSel.options[oi];
+                    if (!o.value) continue;
+                    var oCust = String(o.getAttribute('data-custnum') || '').trim();
+                    var oLoan = String(o.getAttribute('data-loanid') || '').trim();
+                    var oName = String(o.getAttribute('data-name') || '').trim().toLowerCase();
+                    if ((dCust && oCust === dCust) || (dLoan && oLoan === dLoan) || (dName && oName === dName) || (draft.mitraSelect !== '' && draft.mitraSelect !== undefined && String(o.value) === String(draft.mitraSelect))) {
+                        matchedIdx = o.value;
+                        break;
+                    }
+                }
+                if (matchedIdx !== '') {
+                    mitraSel.value = matchedIdx;
+                    window.onPlanMitraSelected(matchedIdx, { keepExistingPlafond: !!(draft.plafond && String(draft.plafond).trim()) });
+                }
+            }
+            if (draft.plafond) {
+                var elPlfRestore = document.getElementById('planFormPlafond');
+                if (elPlfRestore) elPlfRestore.value = draft.plafond;
+            }
+            if (window.kunjunganPlanState) window.kunjunganPlanState.pendingDraftRestore = null;
+        }
     };
 
-    window.filterPlanMitraOptions = function (searchVal) {
+    window.filterPlanMitraOptions = function (searchVal, opts) {
         var mitraSel = document.getElementById('planFormMitraSelect');
         var suggBox = document.getElementById('planFormMitraSuggestions');
         if (!mitraSel) return;
@@ -10676,7 +10978,7 @@
 
         // Tampilkan autocomplete suggestions interaktif di bawah kolom pencarian
         if (suggBox) {
-            if (!query) {
+            if (!query || (opts && opts.hideSuggestions)) {
                 suggBox.style.display = 'none';
                 suggBox.innerHTML = '';
             } else {
@@ -10748,7 +11050,7 @@
         });
     });
 
-    window.onPlanMitraSelected = function (val) {
+    window.onPlanMitraSelected = function (val, opts) {
         var mitraSel = document.getElementById('planFormMitraSelect');
         var detailsBox = document.getElementById('planLeadsMitraDetails');
         var plafondInput = document.getElementById('planFormPlafond');
@@ -10777,7 +11079,7 @@
         if (elLoan) elLoan.textContent = loanId;
         if (detailsBox) detailsBox.style.display = 'block';
 
-        if (plafondInput && plafond > 0) {
+        if (plafondInput && plafond > 0 && !(opts && opts.keepExistingPlafond && String(plafondInput.value || '').trim())) {
             plafondInput.value = plafond.toLocaleString('id-ID');
         }
     };
@@ -11025,16 +11327,25 @@
                 if (res && res.status === 'success') {
                     window.showToast('✓ Rencana kunjungan berhasil dihapus.');
 
-                    if (window.kunjunganPlanState.allRows) {
-                        window.kunjunganPlanState.allRows = window.kunjunganPlanState.allRows.filter(function (r) {
-                            return r.idPlan !== planId;
-                        });
+                    var delIdStr = String(planId || '').trim();
+                    var keepRow = function (r) {
+                        var rid = String((r && (r.idPlan || r.id_plan)) || '').trim();
+                        return rid !== delIdStr;
+                    };
+
+                    if (Array.isArray(window.kunjunganPlanState.allRows)) {
+                        window.kunjunganPlanState.allRows = window.kunjunganPlanState.allRows.filter(keepRow);
                     }
-                    if (window.kunjunganPlanState.items) {
-                        window.kunjunganPlanState.items = window.kunjunganPlanState.items.filter(function (r) {
-                            return r.idPlan !== planId;
-                        });
+                    if (Array.isArray(window.kunjunganPlanState.filteredItems)) {
+                        window.kunjunganPlanState.filteredItems = window.kunjunganPlanState.filteredItems.filter(keepRow);
                     }
+                    if (Array.isArray(window.kunjunganPlanState.filteredData)) {
+                        window.kunjunganPlanState.filteredData = window.kunjunganPlanState.filteredData.filter(keepRow);
+                    }
+                    if (Array.isArray(window.kunjunganPlanState.items)) {
+                        window.kunjunganPlanState.items = window.kunjunganPlanState.items.filter(keepRow);
+                    }
+                    window.kunjunganPlanState.isLoaded = true;
                     window.applyPlanFilters();
                 } else {
                     window.showLargeAlert('Gagal', (res ? res.message : 'Gagal menghapus plan'), false);

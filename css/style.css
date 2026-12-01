@@ -6287,14 +6287,21 @@
     @media print {
         body {
             background: #ffffff !important;
-            color: #000000 !important;
+            color: #0f172a !important;
             font-size: 8.5pt !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
         }
 
         /* Sembunyikan elemen non-cetak dan isolasi ketat kartu post disb serta kartu KPI hero dari cetak */
         .no-print,
         th.no-print,
         td.no-print,
+        .eyebrow,
+        .page-title,
+        .page-description,
+        .last-update-badge,
+        .lap-screen-header,
         .sidebar,
         .sidebar-overlay,
         .topbar,
@@ -6354,15 +6361,135 @@
 
         #printHeaderWatermark {
             display: block !important;
-            margin-bottom: 16px !important;
+            margin-bottom: 12px !important;
+        }
+
+        .print-only-col {
+            display: table-cell !important;
+        }
+
+        .print-only-tfoot {
+            display: table-footer-group !important;
+        }
+
+        .print-only-tfoot th,
+        .print-only-tfoot td {
+            background: #f1f5f9 !important;
+            font-weight: 850 !important;
+            border-top: 2px solid #582583 !important;
+        }
+
+        .print-kpi-strip {
+            display: grid !important;
+            grid-template-columns: repeat(7, 1fr) !important;
+            gap: 6px !important;
+            margin-top: 10px !important;
+            margin-bottom: 12px !important;
+        }
+
+        .print-kpi-box {
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 6px !important;
+            padding: 6px 8px !important;
+            background: #f8fafc !important;
+            text-align: center !important;
+        }
+
+        .print-kpi-label {
+            font-size: 6.8pt !important;
+            font-weight: 700 !important;
+            color: #475569 !important;
+            text-transform: uppercase !important;
+            letter-spacing: 0.3px !important;
+        }
+
+        .print-kpi-val {
+            font-size: 11pt !important;
+            font-weight: 900 !important;
+            margin-top: 2px !important;
+            color: #0f172a !important;
+        }
+
+        .print-section-heading {
+            display: block !important;
+            font-size: 9.5pt !important;
+            font-weight: 850 !important;
+            color: #582583 !important;
+            border-left: 4px solid #582583 !important;
+            padding-left: 8px !important;
+            margin: 10px 0 8px 0 !important;
+            letter-spacing: 0.3px !important;
+        }
+
+        .print-daily-appendix {
+            display: block !important;
+            page-break-before: always !important;
+            margin-top: 12px !important;
+        }
+
+        .print-person-block {
+            margin-bottom: 14px !important;
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 6px !important;
+            overflow: hidden !important;
+        }
+
+        .print-person-header {
+            display: flex !important;
+            justify-content: space-between !important;
+            align-items: center !important;
+            background: #f3e8ff !important;
+            border-bottom: 1.5px solid #582583 !important;
+            padding: 6px 10px !important;
+            font-size: 8.5pt !important;
+            break-after: avoid !important;
+            page-break-after: avoid !important;
+        }
+
+        .print-person-stats {
+            font-size: 7.5pt !important;
+            font-weight: 700 !important;
+            color: #334155 !important;
+        }
+
+        .print-daily-table {
+            width: 100% !important;
+            border-collapse: collapse !important;
+        }
+
+        .print-daily-table th {
+            background: #f8fafc !important;
+            color: #1e293b !important;
+            font-size: 7.5pt !important;
+            padding: 4px 6px !important;
+            border: 1px solid #cbd5e1 !important;
+        }
+
+        .print-daily-table td {
+            font-size: 7.5pt !important;
+            padding: 3.5px 6px !important;
+            border: 1px solid #cbd5e1 !important;
+        }
+
+        .print-daily-table tbody tr:nth-child(even) {
+            background: #f8fafc !important;
+        }
+
+        .print-status-pill {
+            display: inline-block !important;
+            padding: 1.5px 6px !important;
+            border-radius: 4px !important;
+            font-size: 7pt !important;
+            font-weight: 800 !important;
         }
 
         .print-signature-section {
             display: flex !important;
             justify-content: space-between !important;
             align-items: flex-start !important;
-            margin-top: 35px !important;
+            margin-top: 28px !important;
             padding: 0 40px !important;
+            page-break-inside: avoid !important;
         }
 
         .table-scroll {
@@ -6375,12 +6502,25 @@
             min-width: 100% !important;
         }
 
+        thead {
+            display: table-header-group !important;
+        }
+
+        tr {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+        }
+
         th,
         td {
-            border: 1px solid #334155 !important;
-            padding: 6px 7px !important;
+            border: 1px solid #94a3b8 !important;
+            padding: 5px 6px !important;
             font-size: 8pt !important;
-            color: #000000 !important;
+            color: #0f172a !important;
+        }
+
+        #lapSummaryTable tbody tr:nth-child(even) {
+            background: #f8fafc !important;
         }
 
         th {

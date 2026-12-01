@@ -28,7 +28,7 @@
     <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
 
     <!-- MODULAR COMPONENT: CSS STYLESHEET -->
-    <link rel="stylesheet" href="./css/style.css?v=20261201-3">
+    <link rel="stylesheet" href="./css/style.css?v=20261201-4">
 
     <style>
         .tr-plafond-warning {
@@ -855,14 +855,17 @@
                             <div><strong>Area:</strong> <span id="printMetaArea">Semua Area</span></div>
                             <div><strong>Wilayah / Point:</strong> <span id="printMetaPoint">Semua Point</span></div>
                         </div>
+
+                        <div id="printAbsensiKpiStrip" class="print-kpi-strip" style="display:none;"></div>
+                        <div class="print-section-heading" style="display:none;">I. REKAPITULASI SUMMARY KEHADIRAN PERSONIL</div>
                     </div>
 
-                    <div
+                    <div class="lap-screen-header no-print"
                         style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;flex-wrap:wrap;gap:10px;">
                         <div>
                             <div style="font-weight:850;font-size:16px;">Rekap Summary Absensi Regional</div>
-                            <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">Akumulasi total
-                                kehadiran per personil dengan riwayat status per tanggal dan catatan keterangan</div>
+                            <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">Ringkasan akumulasi
+                                kehadiran per personil (klik tombol Rincian untuk melihat riwayat per tanggal)</div>
                         </div>
                         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                             <button type="button" class="btn-print-rekap" onclick="window.printAbsensiSummary()"
@@ -944,9 +947,10 @@
                     </div>
 
                     <div class="table-scroll">
-                        <table>
+                        <table id="lapSummaryTable">
                             <thead>
                                 <tr>
+                                    <th class="print-only-col" style="display:none; width:34px; text-align:center;">NO</th>
                                     <th>NAMA BP / USER</th>
                                     <th>ROLE</th>
                                     <th>POINT</th>
@@ -957,18 +961,22 @@
                                     <th style="color:#dc2626;">SAKIT</th>
                                     <th style="color:#991b1b;">TANPA KETERANGAN</th>
                                     <th>TOTAL HARI</th>
-                                    <th>RIWAYAT HARIAN & KETERANGAN</th>
+                                    <th class="print-only-col" style="display:none; text-align:center;">% HADIR</th>
                                     <th class="no-print">FOTO TERAKHIR</th>
                                     <th class="no-print" style="text-align:center;">AKSI & DETAIL</th>
                                 </tr>
                             </thead>
                             <tbody id="lapSummaryTableBody">
                                 <tr>
-                                    <td colspan="13" class="empty">Memuat data rekap absensi...</td>
+                                    <td colspan="12" class="empty">Memuat data rekap absensi...</td>
                                 </tr>
                             </tbody>
+                            <tfoot id="lapSummaryTableFoot" class="print-only-tfoot" style="display:none;"></tfoot>
                         </table>
                     </div>
+
+                    <!-- LAMPIRAN CETAK: RINCIAN RIWAYAT HARIAN PER BARIS -->
+                    <div id="printAbsensiDailyAppendix" class="print-daily-appendix" style="display:none;"></div>
 
                     <!-- BLOK TANDA TANGAN FORMAL DOKUMEN CETAK -->
                     <div class="print-signature-section" id="printSignatureSection">
@@ -4064,9 +4072,9 @@
     </div>
 
     <!-- MODULAR COMPONENT: JAVASCRIPT LOGIC (MURNI 5 FILE ARSITEKTUR) -->
-    <script src="./js/config.js?v=20261201-3"></script>
-    <script src="./js/api-adapter.js?v=20261201-3"></script>
-    <script src="./js/app.js?v=20261201-3"></script>
+    <script src="./js/config.js?v=20261201-4"></script>
+    <script src="./js/api-adapter.js?v=20261201-4"></script>
+    <script src="./js/app.js?v=20261201-4"></script>
 </body>
 
 </html>

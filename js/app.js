@@ -1756,7 +1756,7 @@
             var basePath = window.getAppBasePath();
             var slug = (window.MENU_SLUG_MAP && window.MENU_SLUG_MAP[key]) ? window.MENU_SLUG_MAP[key] : String(key || 'beranda').toLowerCase();
             var targetUrl = basePath + slug;
-            if (window.location.pathname !== targetUrl) {
+            if (window.location.pathname !== targetUrl || window.location.search) {
                 window.history.pushState({ menuKey: key }, '', targetUrl);
             }
         } catch (e) { }
@@ -9534,6 +9534,18 @@
         input.value = parseInt(val, 10).toLocaleString('id-ID');
     };
 
+    window.selectSelectOptionInsensitive = function (selEl, targetVal) {
+        if (!selEl || !targetVal) return false;
+        var normTarget = String(targetVal).trim().toLowerCase();
+        for (var i = 0; i < selEl.options.length; i++) {
+            if (String(selEl.options[i].value || '').trim().toLowerCase() === normTarget) {
+                selEl.value = selEl.options[i].value;
+                return true;
+            }
+        }
+        return false;
+    };
+
     window.populatePlanFilterDropdowns = function () {
         var user = window.currentUser || {};
         var role = String(user.role || '').trim();
@@ -9546,30 +9558,36 @@
         if (selArea) {
             var areaMap = {};
             (window.masterPointsList || []).forEach(function (p) {
-                if (p.area && p.area !== '-') areaMap[p.area] = true;
+                if (p.area && p.area !== '-') areaMap[String(p.area).trim()] = true;
             });
+            if (role === '2-AM' && user.area && !areaMap[String(user.area).trim()]) {
+                areaMap[String(user.area).trim()] = true;
+            }
             var areaList = Object.keys(areaMap).sort();
             var curAreaVal = selArea.value;
             selArea.innerHTML = '<option value="">Semua Area</option>' + areaList.map(function (a) {
                 return '<option value="' + a + '">' + a + '</option>';
             }).join('');
             if (role === '2-AM' && user.area) {
-                selArea.value = user.area;
+                window.selectSelectOptionInsensitive(selArea, user.area);
                 selArea.disabled = true;
             } else if (curAreaVal) {
-                selArea.value = curAreaVal;
+                window.selectSelectOptionInsensitive(selArea, curAreaVal);
             }
         }
 
         if (selPoint) {
             var filteredPts = (window.masterPointsList || []).filter(function (p) {
                 if (!p.point || p.point === '-') return false;
-                if (role === '2-AM' && uArea && p.area && p.area.toLowerCase() !== uArea) return false;
+                if (role === '2-AM' && uArea && p.area && String(p.area).trim().toLowerCase() !== uArea) return false;
                 if ((role === '3-BM' || role === '4-BP' || role === '5-BPR' || role === '6-BP Buffer') && uPoint) {
-                    return p.point.toLowerCase() === uPoint;
+                    return String(p.point).trim().toLowerCase() === uPoint;
                 }
                 return true;
-            }).map(function (p) { return p.point; }).sort();
+            }).map(function (p) { return String(p.point).trim(); }).sort();
+            if ((role === '3-BM' || role === '4-BP' || role === '5-BPR' || role === '6-BP Buffer') && user.point && filteredPts.length === 0) {
+                filteredPts.push(String(user.point).trim());
+            }
 
             var curPtVal = selPoint.value;
             selPoint.innerHTML = '<option value="">Semua Point</option>' + filteredPts.map(function (pt) {
@@ -9577,10 +9595,10 @@
             }).join('');
 
             if ((role === '3-BM' || role === '4-BP' || role === '5-BPR' || role === '6-BP Buffer') && user.point) {
-                selPoint.value = user.point;
+                window.selectSelectOptionInsensitive(selPoint, user.point);
                 selPoint.disabled = true;
             } else if (curPtVal) {
-                selPoint.value = curPtVal;
+                window.selectSelectOptionInsensitive(selPoint, curPtVal);
             }
         }
     };
@@ -10195,8 +10213,8 @@
         var pointSel = document.getElementById('planFormPoint');
         if (pointSel) {
             var allowedPts = (window.masterPointsList || []).filter(function (p) {
-                var pPoint = p.point || p;
-                var pArea = String(p.area || '').toLowerCase();
+                var pPoint = String(p.point || p || '').trim();
+                var pArea = String(p.area || '').trim().toLowerCase();
                 if (!pPoint || pPoint === '-') return false;
                 if (role === '1-RM' || role === 'Admin' || role === 'Super Admin') return true;
                 if (role === '2-AM' && uArea && pArea && pArea !== uArea) return false;
@@ -10204,22 +10222,25 @@
                     return pPoint.toLowerCase() === uPoint;
                 }
                 return true;
-            }).map(function (p) { return p.point || p; }).sort();
+            }).map(function (p) { return String(p.point || p || '').trim(); }).sort();
+            if ((role === '3-BM' || isBpRole) && user.point && allowedPts.length === 0) {
+                allowedPts.push(String(user.point).trim());
+            }
 
             pointSel.innerHTML = '<option value="">Pilih Point</option>' + allowedPts.map(function (pt) {
                 return '<option value="' + pt + '">' + pt + '</option>';
             }).join('');
 
             if ((role === '3-BM' || isBpRole) && user.point) {
-                pointSel.value = user.point;
+                window.selectSelectOptionInsensitive(pointSel, user.point);
                 pointSel.disabled = true;
             } else {
                 pointSel.disabled = false;
-                if (savedDraft && savedDraft.point) pointSel.value = savedDraft.point;
+                if (savedDraft && savedDraft.point) window.selectSelectOptionInsensitive(pointSel, savedDraft.point);
             }
         }
 
-        var defaultPoint = ((role === '3-BM' || isBpRole) && user.point) ? user.point : (pointSel ? pointSel.value : '');
+        var defaultPoint = ((role === '3-BM' || isBpRole) && user.point) ? (pointSel && pointSel.value ? pointSel.value : String(user.point).trim()) : (pointSel ? pointSel.value : '');
         if (defaultPoint) {
             window.onPlanPointChange(defaultPoint);
         } else {
@@ -10793,9 +10814,17 @@
         var tglEl = document.getElementById('planFormTanggal');
         if (tglEl) tglEl.value = tgl;
         var pointSel = document.getElementById('planFormPoint');
-        var point = pointSel ? pointSel.value : '';
+        var point = pointSel ? String(pointSel.value || '').trim() : '';
         var bpSel = document.getElementById('planFormBp');
-        var bpName = bpSel ? bpSel.value : '';
+        var bpName = bpSel ? String(bpSel.value || '').trim() : '';
+        if (!point) {
+            window.showLargeAlert('Perhatian', 'Point Cabang wajib dipilih terlebih dahulu!', false);
+            return;
+        }
+        if (!bpName) {
+            window.showLargeAlert('Perhatian', 'Petugas BP wajib dipilih terlebih dahulu!', false);
+            return;
+        }
         var bpNik = (bpSel && bpSel.selectedOptions && bpSel.selectedOptions[0]) ? (bpSel.selectedOptions[0].getAttribute('data-nik') || '') : '';
         var campaign = document.getElementById('planFormCampaign') ? document.getElementById('planFormCampaign').value : 'Renewal';
         var jamPlan = document.getElementById('planFormJam') ? document.getElementById('planFormJam').value : '09:00';
@@ -12059,7 +12088,7 @@
             ptSel.innerHTML = html;
 
             if ((role === '3-BM' || role === '4-BP' || role === '5-BPR' || role === '6-BP Buffer') && userPt) {
-                ptSel.value = userPt;
+                window.selectSelectOptionInsensitive(ptSel, userPt);
                 ptSel.disabled = true;
             } else {
                 ptSel.disabled = false;
@@ -12449,3 +12478,4 @@
             }
         }
     });
+

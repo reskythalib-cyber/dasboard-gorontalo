@@ -2191,6 +2191,8 @@
             return;
         }
 
+        if (forceRefresh) window.__zettBypassSwrOnce = true;
+
         var tBody = document.getElementById('tableBody');
         if (tBody) tBody.innerHTML = '<tr><td colspan="20" class="empty">Memuat data dari Supabase...</td></tr>';
 
@@ -4860,12 +4862,7 @@
         }
 
         if (col.key === 'aksi' && window.currentKey === 'dashboard') {
-            var role = window.currentUser ? String(window.currentUser.role || '').trim() : '';
-            var canDelete = (role === '1-RM' || role === '2-AM' || role === 'Editor' || role === 'Admin');
-            if (canDelete) {
-                return '<button type="button" class="action-delete-btn" onclick="window.confirmDeleteHasilInputan(' + rowIndex + ')">Hapus</button>';
-            }
-            return '-';
+            return '<span class="badge-pill" style="background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;font-size:10px;" title="Data Hasil Inputan bersumber dari sinkronisasi IMPORTRANGE Spreadsheet (Read-Only)">🔒 Sync Sheet</span>';
         }
 
         if (col.key === 'point' || col.key === 'branch') {
@@ -5688,23 +5685,39 @@
         btn.textContent = isHidden ? '[-] Ciutkan' : '[+] Buka Performa';
     };
 
+    window.getWitaTodayInfo = function () {
+        var nowWita = new Date(Date.now() + 8 * 3600 * 1000);
+        var d = String(nowWita.getUTCDate()).padStart(2, '0');
+        var m = String(nowWita.getUTCMonth() + 1).padStart(2, '0');
+        var y = String(nowWita.getUTCFullYear());
+        return { iso: y + '-' + m + '-' + d, dmy: d + '/' + m + '/' + y };
+    };
+
     window.loadDailyBPSummary = function (forceRefresh) {
         var tBody = document.getElementById('dailyBpSummaryTableBody');
         var box = document.getElementById('dailyBPSummaryBox');
         if (!box || !tBody) return;
 
-        if (!forceRefresh && window.rawDailyBPSummaryList && window.rawDailyBPSummaryList.length > 0) {
+        var todayInfo = window.getWitaTodayInfo();
+        var dateBadge = document.getElementById('dailyBpSummaryDate');
+        if (dateBadge) dateBadge.textContent = 'Hari Ini (' + todayInfo.dmy + ')';
+
+        if (!forceRefresh && window._dailyBpSummaryDay === todayInfo.iso && window.rawDailyBPSummaryList && window.rawDailyBPSummaryList.length > 0) {
             window.renderDailyBPSummary();
             return;
         }
 
-        tBody.innerHTML = '<tr><td colspan="8" class="empty">Mengkalkulasi ringkasan harian BP...</td></tr>';
+        tBody.innerHTML = '<tr><td colspan="8" class="empty">Mengkalkulasi ringkasan harian BP (' + todayInfo.dmy + ')...</td></tr>';
 
         if (typeof google !== 'undefined' && google.script && google.script.run && typeof google.script.run.getDailyBPSummary === 'function') {
+            if (forceRefresh) window.__zettBypassSwrOnce = true;
             google.script.run.withSuccessHandler(function (list) {
-                window.rawDailyBPSummaryList = list || [];
+                window._dailyBpSummaryDay = todayInfo.iso;
+                window.rawDailyBPSummaryList = Array.isArray(list) ? list : [];
                 window.renderDailyBPSummary();
-            }).getDailyBPSummary(window.currentUser);
+            }).withFailureHandler(function () {
+                tBody.innerHTML = '<tr><td colspan="8" class="empty" style="color:#dc2626;">Gagal memuat ringkasan harian BP. Coba klik Refresh Summary.</td></tr>';
+            }).getDailyBPSummary(window.currentUser, todayInfo.dmy);
         }
     };
 
@@ -7549,6 +7562,7 @@
     };
 
     window.loadTrackingData = function () {
+        if (document.hidden) return;
         if (typeof google !== 'undefined' && google.script && google.script.run && typeof google.script.run.getTrackingData === 'function') {
             google.script.run.withSuccessHandler(function (users) {
                 window.rawTrackingData = users || [];
@@ -8227,6 +8241,7 @@
     };
 
     window.pollChatUnread = function () {
+        if (document.hidden) return;
         if (!window.currentUser || !window.currentUser.nik) return;
         if (typeof google === 'undefined' || !google.script || !google.script.run || typeof google.script.run.getGlobalChatMessages !== 'function') return;
 
@@ -8599,6 +8614,7 @@
         window.currentUser = null;
         localStorage.removeItem('zettbos_user');
         localStorage.removeItem('zettbos_session_token');
+        if (typeof window.clearZettSwrCache === 'function') window.clearZettSwrCache();
         if (typeof window.updateUserUI === 'function') window.updateUserUI();
         window.showToast('🚪 Berhasil logout.');
         if (typeof window.openMenu === 'function') window.openMenu('landingPage');
@@ -8626,6 +8642,7 @@
     };
 
     window.pollOnlineUsers = function () {
+        if (document.hidden) return;
         if (typeof google !== 'undefined' && google.script && google.script.run && typeof google.script.run.getOnlineUsers === 'function') {
             google.script.run.withSuccessHandler(function (users) {
                 window.onlineUsersList = users || [];
@@ -9840,6 +9857,7 @@
         var filterBP = (role === '4-BP' || role === '5-BPR' || role === '6-BP Buffer') ? (user.name || user.nik) : '';
 
         window.showGlobalLoader('Memuat data Kunjungan Plan...');
+        if (forceRefresh) window.__zettBypassSwrOnce = true;
 
         if (typeof google !== 'undefined' && google.script && google.script.run && typeof google.script.run.getKunjunganPlanData === 'function') {
             google.script.run.withSuccessHandler(function (res) {
@@ -12771,13 +12789,20 @@
         });
 
         if (typeof window.pollOnlineUsers === 'function') {
-            setInterval(window.pollOnlineUsers, 25000);
+            setInterval(window.pollOnlineUsers, 30000);
             window.pollOnlineUsers();
         }
         if (typeof window.pollChatUnread === 'function') {
-            setInterval(window.pollChatUnread, 15000);
+            setInterval(window.pollChatUnread, 20000);
             setTimeout(window.pollChatUnread, 3000);
         }
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) {
+                if (typeof window.pollOnlineUsers === 'function') window.pollOnlineUsers();
+                if (typeof window.pollChatUnread === 'function') window.pollChatUnread();
+                if (window.currentKey === 'trackingMaps' && typeof window.loadTrackingData === 'function') window.loadTrackingData();
+            }
+        });
     });
 
     window.addEventListener('click', function (e) {

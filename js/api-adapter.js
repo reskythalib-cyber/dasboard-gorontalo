@@ -2,8 +2,10 @@
  * ============================================================================
  * API ADAPTER: PENGGANTI google.script.run -> SUPABASE EDGE FUNCTION
  * ============================================================================
- * Mempertahankan seluruh kontrak callback .withSuccessHandler().withFailureHandler()
- * sehingga seluruh engine UI di app.js berjalan mulus tanpa perubahan besar.
+ * Dilengkapi High-Concurrency Safeguard untuk 100+ User Publik Bersamaan:
+ * - In-Flight Request Deduplication (anti double-fetch / anti thundering-herd)
+ * - IndexedDB Stale-While-Revalidate (SWR) Cache (<50ms buka ulang / refresh)
+ * - Auto Retry (hanya Read-Only) + Timeout Guard 30s
  */
 (function () {
   var RPC_METHODS = [
@@ -21,6 +23,170 @@
     'getLandingPageData', 'saveLandingHeroConfig', 'saveLandingPagePost', 'deleteLandingPagePost',
     'askOnlineAiAssistant', 'getSyncStatus', 'triggerManualSync'
   ];
+
+  var READ_DEDUP_ACTIONS = new Set([
+    'getData', 'getPerformaKpPerWeekSummary', 'getApprovalMatrixSummary', 'getPerformaPencapaianSummary',
+    'getDailyBPSummary', 'getBPList', 'getBPListByPoint', 'getMasterPoints', 'getKunjunganPlanData',
+    'getPostDisbData', 'getAbsensiSummaryReport', 'getLandingPageData', 'getOnlineUsers',
+    'getAllUsersOnlineStatus', 'getGlobalChatMessages', 'getSyncStatus', 'getLeadsMitraOptions',
+    'getBahanKunjunganAuditTrail', 'getTrackingData', 'getAbsensiUserState', 'getAbsensiDetailByUser',
+    'getMasterLeadsWaData', 'getUserMppProfile'
+  ]);
+
+  var SWR_CACHE_ACTIONS = new Set([
+    'getData', 'getPerformaKpPerWeekSummary', 'getApprovalMatrixSummary', 'getPerformaPencapaianSummary',
+    'getDailyBPSummary', 'getBPList', 'getMasterPoints', 'getKunjunganPlanData',
+    'getPostDisbData', 'getAbsensiSummaryReport', 'getLandingPageData'
+  ]);
+
+  var WRITE_INVALIDATE_ACTIONS = new Set([
+    'saveKunjunganPlan', 'deleteKunjunganPlan', 'updateKunjunganPlan', 'updateKunjunganPlanFeedback',
+    'verifyPostDisb', 'unverifyPostDisb', 'submitAbsensi', 'deleteAbsensiRecord',
+    'saveLandingHeroConfig', 'saveLandingPagePost', 'deleteLandingPagePost',
+    'uploadBahanKunjungan', 'triggerManualSync', 'updateUserProfile', 'uploadFotoProfil'
+  ]);
+
+  var IN_FLIGHT_MAP = {};
+  var SWR_TTL_MS = 30 * 60 * 1000;
+  var DB_NAME = 'zettbos_swr_v1';
+  var STORE_NAME = 'rpc_cache';
+  var dbPromise = null;
+
+  function openSwrDb() {
+    if (dbPromise) return dbPromise;
+    if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+    dbPromise = new Promise(function (resolve) {
+      try {
+        var req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = function () {
+          var db = req.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME, { keyPath: 'k' });
+          }
+        };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { resolve(null); };
+      } catch (e) {
+        resolve(null);
+      }
+    });
+    return dbPromise;
+  }
+
+  function swrGet(key) {
+    return openSwrDb().then(function (db) {
+      if (!db) return null;
+      return new Promise(function (resolve) {
+        try {
+          var tx = db.transaction(STORE_NAME, 'readonly');
+          var req = tx.objectStore(STORE_NAME).get(key);
+          req.onsuccess = function () {
+            var val = req.result;
+            if (!val || (Date.now() - val.ts > SWR_TTL_MS)) resolve(null);
+            else resolve(val);
+          };
+          req.onerror = function () { resolve(null); };
+        } catch (e) { resolve(null); }
+      });
+    });
+  }
+
+  function swrSet(key, result, fp) {
+    return openSwrDb().then(function (db) {
+      if (!db) return;
+      try {
+        var tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put({ k: key, ts: Date.now(), fp: fp, result: result });
+      } catch (e) {}
+    });
+  }
+
+  window.clearZettSwrCache = function (actionPrefix) {
+    return openSwrDb().then(function (db) {
+      if (!db) return;
+      try {
+        var tx = db.transaction(STORE_NAME, 'readwrite');
+        var store = tx.objectStore(STORE_NAME);
+        if (!actionPrefix) {
+          store.clear();
+          return;
+        }
+        var curReq = store.openCursor();
+        curReq.onsuccess = function (ev) {
+          var cursor = ev.target.result;
+          if (!cursor) return;
+          if (String(cursor.key || '').indexOf(actionPrefix) !== -1) cursor.delete();
+          cursor.continue();
+        };
+      } catch (e) {}
+    });
+  };
+
+  function computeFp(val) {
+    try {
+      var s = JSON.stringify(val);
+      var h = 5381;
+      for (var i = 0; i < s.length; i += Math.max(1, Math.floor(s.length / 256))) {
+        h = ((h << 5) + h) ^ s.charCodeAt(i);
+      }
+      return s.length + ':' + (h >>> 0).toString(36);
+    } catch (e) {
+      return String(Date.now());
+    }
+  }
+
+  function buildCacheKey(action, args) {
+    var u = window.currentUser || {};
+    var uScope = (u.nik || 'guest') + '|' + (u.role || 'guest') + '|' + (u.point || '');
+    var safeArgs = (args || []).map(function (a) {
+      if (a && typeof a === 'object' && a.nik && a.role) return '@SESSION@';
+      return a;
+    });
+    return uScope + '|' + action + '|' + JSON.stringify(safeArgs);
+  }
+
+  function executeFetchWithRetry(apiUrl, headers, payloadStr, canRetry, attempt) {
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, 30000) : null;
+
+    return fetch(apiUrl, {
+      method: 'POST',
+      headers: headers,
+      body: payloadStr,
+      signal: controller ? controller.signal : undefined
+    })
+      .then(function (res) {
+        if (timer) clearTimeout(timer);
+        if ((res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504) && canRetry && attempt < 2) {
+          var delay = (attempt === 0 ? 550 : 1400) + Math.floor(Math.random() * 400);
+          return new Promise(function (resolve) { setTimeout(resolve, delay); }).then(function () {
+            return executeFetchWithRetry(apiUrl, headers, payloadStr, canRetry, attempt + 1);
+          });
+        }
+        return res.text().then(function (txt) {
+          var data = null;
+          try { data = JSON.parse(txt); } catch (e) {}
+          if (!res.ok || !data || data.ok === false || !Object.prototype.hasOwnProperty.call(data, 'result')) {
+            var errMsg = (data && (data.message || data.msg || data.error))
+              ? (data.message || data.msg || data.error)
+              : ('Server error HTTP ' + res.status);
+            throw new Error(errMsg);
+          }
+          return data;
+        });
+      })
+      .catch(function (err) {
+        if (timer) clearTimeout(timer);
+        var isNetErr = err && (err.name === 'TypeError' || String(err).indexOf('Failed to fetch') !== -1);
+        if (isNetErr && canRetry && attempt < 2) {
+          var delay2 = (attempt === 0 ? 650 : 1500) + Math.floor(Math.random() * 400);
+          return new Promise(function (resolve) { setTimeout(resolve, delay2); }).then(function () {
+            return executeFetchWithRetry(apiUrl, headers, payloadStr, canRetry, attempt + 1);
+          });
+        }
+        throw err;
+      });
+  }
 
   function callEdgeApi(action, args, successCb, failureCb) {
     var cfg = window.ZETTBOS_CONFIG || {};
@@ -42,32 +208,60 @@
     var token = localStorage.getItem('zettbos_session_token');
     if (token) headers['x-session-token'] = token;
 
-    fetch(apiUrl, {
-      method: 'POST',
-      headers: headers,
-      body: JSON.stringify({ action: action, args: args })
-    })
-      .then(function (res) {
-        return res.text().then(function (txt) {
-          var data = null;
-          try { data = JSON.parse(txt); } catch (e) {}
-          if (!res.ok || !data || data.ok === false || !Object.prototype.hasOwnProperty.call(data, 'result')) {
-            var errMsg = (data && (data.message || data.msg || data.error))
-              ? (data.message || data.msg || data.error)
-              : ('Server error HTTP ' + res.status);
-            throw new Error(errMsg);
-          }
-          return data;
+    var bypassSwr = !!window.__zettBypassSwrOnce;
+    if (bypassSwr && SWR_CACHE_ACTIONS.has(action)) {
+      window.__zettBypassSwrOnce = false;
+    }
+
+    var canDedup = READ_DEDUP_ACTIONS.has(action);
+    var canSwr = SWR_CACHE_ACTIONS.has(action) && !bypassSwr;
+    var reqKey = canDedup ? buildCacheKey(action, args) : '';
+
+    var deliveredCache = false;
+    var cachedFp = '';
+
+    if (canSwr && typeof successCb === 'function') {
+      swrGet(reqKey).then(function (entry) {
+        if (entry && entry.result && !entry.result.restricted && !entry.result.isGuest) {
+          deliveredCache = true;
+          cachedFp = entry.fp || '';
+          try { successCb(entry.result); } catch (e) {}
+        }
+      });
+    }
+
+    var fetchPromise;
+    if (canDedup && IN_FLIGHT_MAP[reqKey]) {
+      fetchPromise = IN_FLIGHT_MAP[reqKey];
+    } else {
+      var payloadStr = JSON.stringify({ action: action, args: args });
+      fetchPromise = executeFetchWithRetry(apiUrl, headers, payloadStr, canDedup, 0)
+        .finally(function () {
+          if (canDedup) delete IN_FLIGHT_MAP[reqKey];
         });
-      })
+      if (canDedup) IN_FLIGHT_MAP[reqKey] = fetchPromise;
+    }
+
+    fetchPromise
       .then(function (data) {
         var result = data.result;
         if (action === 'loginUser' && result && result.status === 'success' && result.sessionToken) {
           localStorage.setItem('zettbos_session_token', result.sessionToken);
         }
+        if (WRITE_INVALIDATE_ACTIONS.has(action) && result && result.status !== 'error') {
+          window.clearZettSwrCache();
+        }
+        if (SWR_CACHE_ACTIONS.has(action) && result && !result.restricted && !result.isGuest && result.status !== 'error') {
+          var nextFp = computeFp(result);
+          swrSet(reqKey, result, nextFp);
+          if (deliveredCache && cachedFp && nextFp === cachedFp) {
+            return; // Identik dengan cache lokal -> skip render ulang
+          }
+        }
         if (typeof successCb === 'function') successCb(result);
       })
       .catch(function (err) {
+        if (deliveredCache) return; // Sudah tampil dari SWR cache -> gagal silent di background
         if (typeof failureCb === 'function') failureCb(err);
         else if (typeof successCb === 'function') successCb({ status: 'error', message: String(err) });
       });
@@ -120,7 +314,7 @@
       btn.dataset.origText = btn.innerHTML;
       btn.innerHTML = '⏳ Syncing...';
     }
-    if (typeof window.showToast === 'function') window.showToast('🔄 Menyinkronkan data IMPORTRANGE dari Google Spreadsheet...');
+    if (typeof window.showToast === 'function') window.showToast('🔄 Menyinkronkan data Google Spreadsheet <-> Supabase...');
 
     window.google.script.run
       .withSuccessHandler(function (res) {
@@ -129,9 +323,14 @@
           btn.innerHTML = btn.dataset.origText || '🔄 Sync Sheet';
         }
         if (res && res.status === 'success') {
+          window.clearZettSwrCache();
+          window.__zettBypassSwrOnce = true;
           if (typeof window.showToast === 'function') window.showToast((res.pendingAsync ? '⏳ ' : '✓ ') + (res.message || 'Sinkronisasi selesai!'));
           window.refreshSyncStatusBadge();
-          if (!res.pendingAsync && typeof window.loadCurrentData === 'function') window.loadCurrentData(true);
+          if (!res.pendingAsync) {
+            if (window.currentKey === 'kunjunganPlan' && typeof window.loadKunjunganPlan === 'function') window.loadKunjunganPlan(true);
+            else if (typeof window.loadCurrentData === 'function') window.loadCurrentData(true);
+          }
         } else {
           if (typeof window.showLargeAlert === 'function') {
             window.showLargeAlert('Info Sync Manual', (res && res.message) ? res.message : 'Gagal sinkronisasi.', false);
